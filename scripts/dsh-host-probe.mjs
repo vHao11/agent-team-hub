@@ -16,10 +16,12 @@ const runtime = await runProfile({
 });
 try {
   const names = runtime.ctx.tools.definitions().map(tool => tool.name).filter(name => name.startsWith('teamhub_'));
-  assert.equal(names.length, 25);
-  assert.equal(new Set(names).size, 25);
+  assert.equal(names.length, 27);
+  assert.equal(new Set(names).size, 27);
   assert.ok(names.includes('teamhub_pipeline_automation'));
   assert.ok(names.includes('teamhub_pipeline_rollback'));
+  assert.ok(names.includes('teamhub_ledger_decline'));
+  assert.ok(names.includes('teamhub_ledger_reassign'));
   const status = JSON.parse(await runtime.ctx.tools.get('teamhub_status').execute({}));
   assert.equal(status.context.me.id, 'u-lin');
   assert.ok(status.client_instance_id);
@@ -32,11 +34,20 @@ try {
   assert.equal(contract.local_adapter_protocol.version, 1);
   const catalog = JSON.parse(await runtime.ctx.tools.get('teamhub_catalog_search').execute({ kind: 'script' }));
   assert.equal(catalog.items.length, 1);
+  const item = JSON.parse(await runtime.ctx.tools.get('teamhub_ledger_create').execute({ operation_id: 'host-create-ordinary',
+    data_json: JSON.stringify({ title: '隔离宿主重新指派验证', project_id: 'proj-interface', target_team_id: 'team-trading',
+      assignee_id: 'u-lin', acceptance_spec: ['检查重新指派'] }) }));
+  const declined = JSON.parse(await runtime.ctx.tools.get('teamhub_ledger_decline').execute({ work_item_id: item.id,
+    operation_id: 'host-decline-ordinary', expected_version: item.version, reason: '需要另一团队处理' }));
+  const reassigned = JSON.parse(await runtime.ctx.tools.get('teamhub_ledger_reassign').execute({ work_item_id: item.id,
+    operation_id: 'host-reassign-ordinary', expected_version: declined.version, target_team_id: 'team-clearing', assignee_id: 'u-chen' }));
+  assert.equal(reassigned.pending_target_team_id, 'team-clearing');
+  assert.equal(reassigned.requested_assignee_id, 'u-chen');
   console.log('TEAMHUB_HOST_SMOKE=' + JSON.stringify({
     boot: 'passed', registered_tools: names.length,
     status_identity: status.context.me.id, catalog_scripts: catalog.items.length,
     adapter_boards: status.adapters.boards.length, adapter_executors: status.adapters.executors.length,
-    model_calls: 0,
+    ordinary_item_reassignment: 'passed', model_calls: 0,
   }));
 } finally {
   await runtime.shutdown.shutdown(0);

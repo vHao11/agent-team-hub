@@ -55,20 +55,18 @@ export function apply(ctx, config = {}) {
     ctx.effect(() => {
       const tick = () => {
         for (const name of new Set([defaultBoard, ...adapters.boards.keys()])) {
-          const selected = boardSyncFor(name);
-          void selected.syncAll().catch(error => {
-            selected.lastResult = { state: 'offline', error: error.code || 'SYNC_FAILED', message: error.message };
-            void adapters.boards.get(name)?.setSyncStatus?.('offline').catch(() => {});
-          });
+          boardSyncFor(name).scheduleSync();
         }
-        void autoDispatch.tick().catch(error => {
-          autoDispatch.lastResult = { state: 'degraded', error: error.code || 'AUTOMATION_FAILED', message: error.message };
-        });
+        autoDispatch.scheduleTick();
       };
-      void tick();
+      tick();
       const seconds = Math.max(5, Math.min(600, Number(config.boardSyncSeconds) || 15));
       const timer = setInterval(tick, seconds * 1000);
-      return () => clearInterval(timer);
+      return () => {
+        clearInterval(timer);
+        for (const sync of syncs.values()) sync.clearScheduledSync();
+        autoDispatch.clearScheduledTick();
+      };
     }, 'team-hub: pipeline board sync');
   }
   for (const tool of createToolDefinitions(defineTool, client, bridge, adapters, sync, boardSyncFor, autoDispatch)) ctx.tools.register(tool);

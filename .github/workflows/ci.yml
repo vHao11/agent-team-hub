@@ -29,9 +29,112 @@ jobs:
             packages/dsh-plugin/package-lock.json
       - run: npm ci && npm run build
         working-directory: web
-      - run: node --test packages/client/test/*.test.mjs packages/cli/test/*.test.mjs
-      - run: npm ci && npm test && npm pack
+      - run: node packages/cli/build.mjs
+      - run: npm ci && npm run build
         working-directory: packages/dsh-plugin
+      - run: node --test packages/client/test/*.test.mjs packages/cli/test/*.test.mjs
+      - run: node --test packages/dsh-web-panel/test/*.test.mjs
+      - run: npm test
+        working-directory: packages/dsh-plugin
+  windows-dsh-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            packages/dsh-plugin/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npm ci
+        working-directory: packages/dsh-plugin
+      - run: python -m pip install -c constraints-tested.txt -e ".[mcp,dev]"
+      - run: python scripts/package_node.py --output $env:RUNNER_TEMP
+      - run: python scripts/build_wheel.py --output $env:RUNNER_TEMP
+      - name: Verify the extracted Windows installation ZIP
+        run: |
+          $version = (Get-Content -Raw packages/dsh-plugin/package.json | ConvertFrom-Json).version
+          $wheel = Join-Path $env:RUNNER_TEMP "agent_team_hub-$version-py3-none-any.whl"
+          python scripts/verify_wheel.py $wheel --expected-version $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $inputTarball = Join-Path $env:RUNNER_TEMP "dsh-team-hub-$version.tgz"
+          $zip = Join-Path $env:RUNNER_TEMP 'teamhub-windows-dsh.zip'
+          python scripts/package_release.py --output $zip --dsh-plugin $inputTarball --wheel $wheel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $unpacked = Join-Path $env:RUNNER_TEMP 'teamhub-windows-release'
+          Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+          $installer = Join-Path $unpacked 'agent-team-hub/scripts/install-dsh.ps1'
+          $check = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $installer -CheckPackage | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $check.release_verified) { throw 'Windows installer package check failed.' }
+
+          # Resolve the packed module's peer SDK from this job's plugin dependencies.
+          $packed = New-Item -ItemType Directory -Path 'packages/dsh-plugin/dist/release-smoke'
+          tar.exe -xzf $check.tarball -C $packed.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $probe = @'
+          import assert from 'node:assert/strict';
+          import { pathToFileURL } from 'node:url';
+          const plugin = await import(pathToFileURL(process.argv[1]));
+          const names = [];
+          plugin.apply({ tools: { register: tool => names.push(tool.name) } }, plugin.Config({}));
+          assert.ok(names.includes('teamhub_status'));
+          assert.ok(names.includes('teamhub_pipeline_automation'));
+          assert.equal(new Set(names).size, names.length);
+          '@
+          node --input-type=module -e $probe (Join-Path $packed.FullName 'package/lib/index.mjs')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $cliVersion = (Get-Content -Raw packages/cli/package.json | ConvertFrom-Json).version
+          $cliTarball = Join-Path $env:RUNNER_TEMP "agent-team-hub-cli-$cliVersion.tgz"
+          $packedCli = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'teamhub-cli')
+          tar.exe -xzf $cliTarball -C $packedCli.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:TEAMHUB_PACKED_CLI = Join-Path $packedCli.FullName 'package/bin/teamhub.mjs'
+          $env:TEAMHUB_PACKED_DSH = Join-Path $packed.FullName 'package/lib/index.mjs'
+          node --test packages/cli/test/*.test.mjs packages/client/test/cli-executor.test.mjs packages/dsh-plugin/test/reconciliation.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  browser-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: python -m pip install -c constraints-tested.txt -e ".[dev]"
+      - run: npm ci
+        working-directory: web
+      - run: python scripts/generate-http-types.py --check
+      - run: npm run test:types
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npm run test:ui:workflows
+        working-directory: web
+        env:
+          TEAMHUB_TEST_PYTHON: python
+      - run: npm run test:ui:items
+        working-directory: web
+        env:
+          TEAMHUB_TEST_PYTHON: python
+      - run: npm run test:ui:catalog
+        working-directory: web
+        env:
+          TEAMHUB_TEST_PYTHON: python
   live-integration:
     runs-on: ubuntu-latest
     steps:

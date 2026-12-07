@@ -4,10 +4,19 @@ from __future__ import annotations
 import hashlib
 import json
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 
 from . import db as m
-from .service import ACTIVE_RUNS, now, require, row, rows, uid
+from .service_support import now, require, review_feedback, row, rows, uid
+
+
+def step_state(status, pending_team):
+    if status is None:
+        return "waiting"
+    if status == "open" and not pending_team:
+        return "declined"
+    return {"open": "awaiting_accept", "accepted": "accepted", "active": "working",
+            "review": "awaiting_review", "done": "completed", "cancelled": "cancelled"}[status]
 
 
 def step_dependencies(steps):
@@ -177,7 +186,7 @@ class Workflows:
 
     def create_pipeline(self, actor, payload):
         def create(connection):
-            row(connection, m.projects, payload["project_id"])
+            project = row(connection, m.projects, payload["project_id"])
             version = row(connection, m.workflow_versions, payload["template_version_id"])
             definition = version["definition"]
             roles = {role["key"]: role for role in definition["roles"]}
@@ -185,6 +194,8 @@ class Workflows:
             require(set(bindings) == set(roles), "INVALID_BINDINGS", "请为模板中的每个角色选择团队或验收人。", 422)
             for key, role in roles.items():
                 target = row(connection, m.teams if role["kind"] == "team" else m.users, bindings[key])
+                if role["kind"] == "team" and project["scope"] == "internal":
+                    require(target["id"] == actor["team_id"], "INVALID_TARGET", "组内协作项目的流程团队必须是发起人的团队。", 422)
                 if role["kind"] == "reviewer":
                     require(target["active"], "INVALID_REVIEWER", "验收人已停用。", 422)
             steps = {step["key"]: step for step in definition["steps"]}
@@ -217,6 +228,44 @@ class Workflows:
             items = rows(connection, select(m.pipelines).order_by(m.pipelines.c.updated_at.desc()))
             return {"items": [self.pipeline_view(connection, actor, item) for item in items]}
 
+    def list_pipeline_summaries(self, *, limit, offset):
+        pipelines, versions = m.pipelines, m.workflow_versions
+        steps, attempts, items = m.pipeline_steps, m.pipeline_attempts, m.work_items
+        columns = (pipelines.c.id, pipelines.c.title, pipelines.c.description, pipelines.c.project_id,
+                   pipelines.c.status, pipelines.c.blocked_reason, pipelines.c.updated_at)
+        page = select(
+            *columns, versions.c.definition["name"].as_string().label("template_name"),
+            versions.c.version.label("template_version"),
+        ).select_from(pipelines.join(versions)).order_by(
+            pipelines.c.updated_at.desc(), pipelines.c.id.desc(),
+        ).limit(limit).offset(offset)
+        with self.hub.db.read() as connection:
+            # Read the cards, count and step states from the same SQLite snapshot.
+            connection.exec_driver_sql("BEGIN")
+            summaries = {
+                record["id"]: {
+                    "pipeline": {column.name: record[column.name] for column in columns},
+                    "template_version": {"name": record["template_name"], "version": record["template_version"]},
+                    "steps": [],
+                }
+                for record in rows(connection, page)
+            }
+            total = connection.execute(select(func.count()).select_from(pipelines)).scalar_one()
+            if summaries:
+                current_steps = select(
+                    steps.c.pipeline_id, steps.c.id, steps.c.step_key, steps.c.position,
+                    steps.c.definition["name"].as_string().label("name"), items.c.status, items.c.pending_target_team_id,
+                ).select_from(
+                    steps.outerjoin(attempts, and_(steps.c.current_attempt_id == attempts.c.id, steps.c.id == attempts.c.step_id))
+                    .outerjoin(items, attempts.c.work_item_id == items.c.id)
+                ).where(steps.c.pipeline_id.in_(list(summaries))).order_by(steps.c.pipeline_id, steps.c.position)
+                for step in rows(connection, current_steps):
+                    summaries[step["pipeline_id"]]["steps"].append({
+                        "id": step["id"], "step_key": step["step_key"], "position": step["position"], "name": step["name"],
+                        "state": step_state(step["status"], step["pending_target_team_id"]),
+                    })
+            return {"items": list(summaries.values()), "total": total, "limit": limit, "offset": offset}
+
     def get_pipeline(self, actor, identifier):
         with self.hub.db.read() as connection:
             return self.pipeline_view(connection, actor, row(connection, m.pipelines, identifier))
@@ -228,10 +277,7 @@ class Workflows:
             attempts = rows(connection, select(m.pipeline_attempts).where(m.pipeline_attempts.c.step_id == step["id"]).order_by(m.pipeline_attempts.c.ordinal))
             attempt = next((a for a in attempts if a["id"] == step["current_attempt_id"]), None)
             item = row(connection, m.work_items, attempt["work_item_id"]) if attempt else None
-            state = "waiting" if not item else {"open": "awaiting_accept", "accepted": "accepted", "active": "working",
-                     "review": "awaiting_review", "done": "completed", "cancelled": "cancelled"}[item["status"]]
-            if item and item["status"] == "open" and not item["pending_target_team_id"]:
-                state = "declined"
+            state = step_state(item["status"], item["pending_target_team_id"]) if item else "waiting"
             result.append({**step, "attempts": attempts, "attempt": attempt, "item": item, "state": state})
         manager = actor["id"] == pipeline["created_by"] or actor["role"] == "admin" or (
             actor["role"] == "lead" and actor["team_id"] == pipeline["requesting_team_id"])
@@ -329,9 +375,7 @@ class Workflows:
                     item = row(connection, m.work_items, attempt["work_item_id"])
                     if item["status"] not in ("done", "cancelled"):
                         self.hub.change_item(connection, item, status="cancelled", pending_target_team_id=None, next_action="流程已取消")
-                        for run in rows(connection, select(m.runs).where(m.runs.c.work_item_id == item["id"], m.runs.c.status.in_(ACTIVE_RUNS))):
-                            connection.execute(m.runs.update().where(m.runs.c.id == run["id"]).values(status="cancel_requested"))
-                            self.hub.emit(connection, "run.cancel_requested", run["id"], actor, {"work_item_id": item["id"]})
+                        self.hub.runs.cancel_active(connection, item["id"], actor)
                 connection.execute(m.pipelines.update().where(m.pipelines.c.id == identifier).values(
                     status="cancelled", generation=pipeline["generation"] + 1, version=pipeline["version"] + 1, updated_at=now()))
                 self.hub.emit(connection, "pipeline.cancel", identifier, actor, {})
@@ -363,8 +407,7 @@ class Workflows:
                 if not step["current_attempt_id"]:
                     continue
                 attempt = row(connection, m.pipeline_attempts, step["current_attempt_id"])
-                active = connection.execute(select(m.runs.c.id).where(
-                    m.runs.c.work_item_id == attempt["work_item_id"], m.runs.c.status.in_(ACTIVE_RUNS))).first()
+                active = self.hub.runs.has_active(connection, attempt["work_item_id"])
                 require(not active, "RUN_NOT_FINISHED", "受回退影响的步骤仍有未确认结束的执行，请先确认停止或完成。", 409)
             invalidated = []
             for step in steps:
@@ -401,7 +444,7 @@ class Workflows:
             attempt = row(connection, m.pipeline_attempts, step["current_attempt_id"])
             item = row(connection, m.work_items, attempt["work_item_id"])
             require(item["status"] == "open" and item["pending_target_team_id"] is None, "INVALID_STATE", "只能重新指派已拒收的请求。", 409)
-            row(connection, m.teams, payload["target_team_id"])
+            self.hub.validate_project_target(connection, pipeline["project_id"], pipeline["requesting_team_id"], payload["target_team_id"])
             self.hub.change_item(connection, item, pending_target_team_id=payload["target_team_id"], next_action=payload["reason"],
                                  assignment_generation=item["assignment_generation"] + 1)
             # Explicit template pins remain fixed; otherwise resolve the new team's toolset.
@@ -444,11 +487,17 @@ class Workflows:
         require(action not in ("cancel", "dependencies"), "PIPELINE_CONTROL_REQUIRED", "请在流程中管理取消和步骤顺序。", 409)
         return context
 
-    def new_attempt(self, connection, context, actor, reason):
+    def new_attempt(self, connection, context, actor, reason, *, review=None):
         previous = row(connection, m.pipeline_attempts, context["attempt_id"])
+        snapshot = previous["input_snapshot"].copy()
+        if review is None:
+            # A spec revision opens a fresh attempt under the changed requirements.
+            snapshot.pop("review_feedback", None)
+        else:
+            snapshot["review_feedback"] = review_feedback(review, previous["id"])
         connection.execute(m.pipeline_attempts.update().where(m.pipeline_attempts.c.id == previous["id"]).values(ended_at=now()))
         attempt = dict(id=uid("attempt"), step_id=previous["step_id"], ordinal=previous["ordinal"] + 1,
-                       work_item_id=previous["work_item_id"], input_snapshot=previous["input_snapshot"], created_at=now(), ended_at=None)
+                       work_item_id=previous["work_item_id"], input_snapshot=snapshot, created_at=now(), ended_at=None)
         connection.execute(m.pipeline_attempts.insert().values(**attempt))
         connection.execute(m.pipeline_steps.update().where(m.pipeline_steps.c.id == context["step_id"]).values(current_attempt_id=attempt["id"]))
         connection.execute(m.pipelines.update().where(m.pipelines.c.id == context["pipeline_id"]).values(

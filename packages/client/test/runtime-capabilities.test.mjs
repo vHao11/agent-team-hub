@@ -14,7 +14,7 @@ async function fixture(t) {
   const release = { id: 'release-1', capability_id: 'cap-1', version: '1.0.0',
     manifest: { kind: 'skill', entry: 'SKILL.md' }, files: { 'SKILL.md': '---\nname: example\n---\n固定版本', 'references/example.md': '版本一' } };
   const calls = [];
-  const client = { async getCapability(id) { calls.push(['capability', id]); return structuredClone(capability); },
+  const client = { async getCapability(id, query) { calls.push(['capability', id, query]); return structuredClone(capability); },
     async getRelease(id, version) { calls.push(['release', id, version]); return structuredClone(release); } };
   return { dir, pin, capability, release, calls, client };
 }
@@ -25,7 +25,7 @@ test('fixed releases are installed per dispatch and verified on repeat', async t
   assert.equal(installed.length, 1);
   assert.equal(installed[0].release_id, 'release-1');
   assert.match(await fs.readFile(path.join(installed[0].directory, 'SKILL.md'), 'utf8'), /固定版本/);
-  assert.deepEqual(f.calls.find(call => call[0] === 'release'), ['release', 'cap-1', '1.0.0']);
+  assert.deepEqual(f.calls, [['capability', 'cap-1', { view: 'summary' }], ['release', 'cap-1', '1.0.0']]);
   await verifyRuntimeCapabilities(f.dir, 'dispatch-1', [f.pin], installed);
   assert.deepEqual(await prepareRuntimeCapabilities(f.client, f.dir, 'dispatch-1', [f.pin]), installed);
   const other = await prepareRuntimeCapabilities(f.client, f.dir, 'dispatch-2', [f.pin]);

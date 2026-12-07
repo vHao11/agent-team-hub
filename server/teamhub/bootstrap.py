@@ -16,6 +16,8 @@ DEMO_IDENTITIES = [
     {"id": "u-xu", "name": "许安", "team_id": "team-qa", "token": "demo-xu"},
 ]
 
+DEMO_REGRESSION_TEMPLATE_NAME = "跨组联调：清算日志回归"
+
 
 def sample_package(name):
     """Read the same embedded sample files in source checkouts and installed wheels."""
@@ -61,8 +63,49 @@ def initialize_workspace(database, *, name="管理员", team_name="我的团队"
 
 
 def seed_demo(hub: Hub):
+    ensure_mode(hub.db, True)
+    _seed_demo_ledger(hub)
+    publish_operation = "seed-log-regression-publish-v1"
+    with hub.db.read() as connection:
+        # The publish receipt commits with the version. A restart between creating
+        # and publishing the draft can safely resume via the create receipt.
+        if connection.execute(select(m.operation_receipts.c.operation_id).where(
+            m.operation_receipts.c.actor_id == "u-lin",
+            m.operation_receipts.c.operation_id == publish_operation,
+        )).first():
+            return
+        script_id = connection.execute(select(m.capabilities.c.id).where(
+            m.capabilities.c.slug == "clearing/log-summary",
+        )).scalar_one()
+    lin = hub.actor("demo-lin")
+    draft = hub.workflows.create_template(lin, {
+        "operation_id": "seed-log-regression-template-v1",
+        "name": DEMO_REGRESSION_TEMPLATE_NAME,
+        "description": "清算组陈悦用样例日志生成回归报告，质量保障组许安打开本轮附件并验收。需要补充时，由许安填写理由退回。",
+        "definition": {
+            "roles": [
+                {"key": "clearing", "label": "清算研发组", "kind": "team"},
+                {"key": "qa_reviewer", "label": "质量保障组许安", "kind": "reviewer"},
+            ],
+            "steps": [{
+                "key": "log_regression", "name": "提交清算联调回归报告",
+                "description": "使用固定版本联调日志摘要包里的 summarize.py 和 sample.jsonl 生成 regression-report.json，"
+                               "将报告作为本轮附件提交。收到退回意见后按要求补测，再上传一份新的报告。",
+                "team_role": "clearing", "reviewer_role": "qa_reviewer", "depends_on": [],
+                "acceptance_spec": ["质量保障组能打开本轮提交的 JSON 报告并核对样例的事件计数。",
+                                    "如有退回，报告应包含针对本轮反馈的补测结果。"],
+                "required_artifact_kinds": ["report"],
+                "capabilities": [{"capability_id": script_id, "version": "0.1.0"}],
+            }],
+        },
+    })
+    hub.workflows.publish_template(lin, draft["id"], {
+        "operation_id": publish_operation, "expected_revision": draft["draft_revision"],
+    })
+
+
+def _seed_demo_ledger(hub: Hub):
     database = hub.db
-    ensure_mode(database, True)
     with database.write() as connection:
         if connection.execute(select(m.settings).where(m.settings.c.key == "demo_seed_v1")).first():
             return

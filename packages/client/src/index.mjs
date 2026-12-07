@@ -56,11 +56,11 @@ export class HubClient {
   listItems(query = {}) { return this.request('GET', '/work-items', undefined, { query }); }
   getItem(id) { return this.request('GET', `/work-items/${segment(id)}`); }
   getPipeline(id) { return this.request('GET', `/pipelines/${segment(id)}`); }
-  listPipelines() { return this.request('GET', '/pipelines'); }
+  listPipelines(query = {}) { return this.request('GET', '/pipelines', undefined, { query }); }
   rollbackPipeline(id, step, data) { return this.request('POST', `/pipelines/${segment(id)}/steps/${segment(step)}/rollback`, { operation_id: operationId(), ...data }); }
   createItem(data) { return this.request('POST', '/work-items', { operation_id: operationId(), ...data }); }
   command(id, action, data) {
-    const allowed = ['accept', 'decline', 'start', 'cancel', 'transfer-requests', 'accept-transfer', 'progress', 'spec', 'dependencies'];
+    const allowed = ['accept', 'decline', 'reassign', 'start', 'cancel', 'transfer-requests', 'accept-transfer', 'progress', 'spec', 'dependencies'];
     if (!allowed.includes(action)) throw new HubError('UNKNOWN_COMMAND', `Unsupported item command: ${action}`);
     return this.request('POST', `/work-items/${segment(id)}/${action}`, { operation_id: operationId(), ...data });
   }
@@ -77,7 +77,7 @@ export class HubClient {
   cancelRun(id, data = {}) { return this.request('POST', `/runs/${segment(id)}/cancel`, { operation_id: operationId(), ...data }); }
   events(after = 0, limit = 100) { return this.request('GET', '/events', undefined, { query: { after, limit } }); }
   listCapabilities(query = {}) { return this.request('GET', '/capabilities', undefined, { query }); }
-  getCapability(id) { return this.request('GET', `/capabilities/${segment(id)}`); }
+  getCapability(id, query = {}) { return this.request('GET', `/capabilities/${segment(id)}`, undefined, { query }); }
   getRelease(id, version) { return this.request('GET', `/capabilities/${segment(id)}/releases/${segment(version)}`); }
   createCapability(data) { return this.request('POST', '/capabilities', { operation_id: operationId(), ...data }); }
   publishRelease(id, data) { return this.request('POST', `/capabilities/${segment(id)}/releases`, { operation_id: operationId(), ...data }); }

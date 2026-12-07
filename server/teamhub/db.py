@@ -8,6 +8,8 @@ from sqlalchemy import (
     Table, Text, UniqueConstraint, create_engine, event, select,
 )
 
+from .migrations import migrate_1_to_2, migrate_2_to_3
+
 metadata = MetaData()
 
 schema_versions = Table("schema_versions", metadata, Column("version", Integer, primary_key=True))
@@ -19,7 +21,8 @@ users = Table(
     Column("team_id", ForeignKey("teams.id"), nullable=False), Column("role", String, nullable=False),
     Column("token_hash", String, unique=True, nullable=False), Column("active", Boolean, nullable=False, default=True),
 )
-projects = Table("projects", metadata, Column("id", String, primary_key=True), Column("name", String, nullable=False), Column("description", Text, default=""))
+projects = Table("projects", metadata, Column("id", String, primary_key=True), Column("name", String, nullable=False),
+                 Column("description", Text, default=""), Column("scope", String, nullable=False, server_default="flexible"))
 work_items = Table(
     "work_items", metadata,
     Column("id", String, primary_key=True), Column("number", String, unique=True, nullable=False),
@@ -30,8 +33,10 @@ work_items = Table(
     Column("owner_team_id", ForeignKey("teams.id"), nullable=False),
     Column("pending_target_team_id", ForeignKey("teams.id")),
     Column("assignee_id", ForeignKey("users.id")), Column("reviewer_id", ForeignKey("users.id"), nullable=False),
+    Column("requested_assignee_id", ForeignKey("users.id")),
     Column("status", String, nullable=False), Column("priority", String, nullable=False),
     Column("due_at", String), Column("acceptance_spec", JSON, nullable=False),
+    Column("input_artifacts", JSON, nullable=False, server_default="[]"),
     Column("blocked_reason", Text), Column("waiting_on", String), Column("next_action", Text),
     Column("version", Integer, nullable=False), Column("spec_revision", Integer, nullable=False),
     Column("current_delivery_id", String), Column("assignment_generation", Integer, nullable=False, default=1),
@@ -168,19 +173,9 @@ pipeline_attempts = Table(
 Index("ix_pipeline_attempts_item", pipeline_attempts.c.work_item_id)
 Index("ix_pipeline_steps_pipeline", pipeline_steps.c.pipeline_id, pipeline_steps.c.position)
 
-SCHEMA_VERSION = 2
-V2_TABLES = (workflow_templates, workflow_versions, pipelines, pipeline_steps, pipeline_attempts)
+SCHEMA_VERSION = 3
 
-
-def migrate_1_to_2(connection):
-    for table in V2_TABLES:
-        table.create(connection, checkfirst=True)
-    connection.exec_driver_sql("ALTER TABLE deliveries ADD COLUMN pipeline_attempt_id VARCHAR")
-    connection.exec_driver_sql("ALTER TABLE runs ADD COLUMN pipeline_attempt_id VARCHAR")
-    connection.exec_driver_sql("ALTER TABLE artifacts ADD COLUMN sha256 VARCHAR")
-
-
-MIGRATIONS = {1: migrate_1_to_2}
+MIGRATIONS = {1: migrate_1_to_2, 2: migrate_2_to_3}
 
 
 def initialize_schema(connection):

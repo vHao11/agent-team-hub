@@ -24,6 +24,37 @@ test('version conflicts retain actionable code and operation id', async () => {
   });
 });
 
+test('pipeline and capability reads opt in to summaries and preserve default URLs', async () => {
+  const requests = [];
+  const client = new HubClient({ token: 'test-only', fetchImpl: async url => {
+    requests.push(url.pathname + url.search);
+    return new Response('{}');
+  } });
+  await client.listPipelines();
+  await client.listPipelines({ view: 'summary', limit: 20, offset: 20 });
+  await client.getCapability('cap-1');
+  await client.getCapability('cap-1', { view: 'summary' });
+  await client.getRelease('cap-1', '1.0.0');
+  assert.deepEqual(requests, [
+    '/api/v1/pipelines', '/api/v1/pipelines?view=summary&limit=20&offset=20',
+    '/api/v1/capabilities/cap-1', '/api/v1/capabilities/cap-1?view=summary',
+    '/api/v1/capabilities/cap-1/releases/1.0.0',
+  ]);
+});
+
+test('reassign forwards the requested team, member and retry identity', async () => {
+  let request;
+  const client = new HubClient({ token: 'test-only', fetchImpl: async (url, init) => {
+    request = { url: String(url), body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({ id: 'work-1' }), { status: 200 });
+  } });
+  await client.command('work-1', 'reassign', { operation_id: 'reassign-1', expected_version: 4,
+    target_team_id: 'team-qa', assignee_id: 'user-qa' });
+  assert.equal(request.url, 'http://127.0.0.1:8765/api/v1/work-items/work-1/reassign');
+  assert.deepEqual(request.body, { operation_id: 'reassign-1', expected_version: 4,
+    target_team_id: 'team-qa', assignee_id: 'user-qa' });
+});
+
 test('missing token prevents network IO and connection errors never expose token', async () => {
   let called = false;
   const missing = new HubClient({ fetchImpl: async () => { called = true; } });

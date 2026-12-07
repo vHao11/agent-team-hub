@@ -60,7 +60,10 @@ export async function prepareRuntimeCapabilities(client, workspace, dispatchId, 
   const prepared = [];
   // 先核对全部版本，再开始写入；不会把 latest 当作固定版本。
   for (const pin of pins) {
-    const [capability, release] = await Promise.all([client.getCapability(pin.capability_id), client.getRelease(pin.capability_id, pin.version)]);
+    const [capability, release] = await Promise.all([
+      client.getCapability(pin.capability_id, { view: 'summary' }),
+      client.getRelease(pin.capability_id, pin.version),
+    ]);
     const directory = path.join(base, pin.capability_id);
     prepared.push({ release, installed: descriptor(pin, capability, release, directory) });
   }

@@ -2,22 +2,24 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { AlertCircle, LoaderCircle, Plus, Upload, X } from 'lucide-react';
 import { api, ApiError, write } from '../api';
-import type { Artifact, Bootstrap, ItemDetail, Run } from '../types';
+import type { Artifact, Bootstrap, ItemCommand, ItemDetail, Run, UploadedArtifact } from '../types';
 import { Dialog, ErrorBanner, Field } from './ui';
 
-export type ActionName = 'accept' | 'decline' | 'start' | 'cancel' | 'transfer-requests' | 'accept-transfer' | 'progress' | 'deliveries' | 'approve' | 'request_changes' | 'spec' | 'dependencies' | 'bindings' | 'runs' | 'run-event' | 'run-cancel';
-const titles: Record<ActionName, string> = { accept: '接收协作事项', decline: '退回协作请求', start: '开始处理', cancel: '取消事项', 'transfer-requests': '发起团队转交', 'accept-transfer': '接收转交', progress: '记录进展', deliveries: '提交交付', approve: '验收通过', request_changes: '要求修改', spec: '更新验收标准', dependencies: '添加依赖事项', bindings: '关联本地待办', runs: '登记外部执行', 'run-event': '回报执行状态', 'run-cancel': '请求取消执行' };
+export type ActionName = ItemCommand | 'deliveries' | 'approve' | 'request_changes' | 'bindings' | 'runs' | 'run-event' | 'run-cancel';
+const titles: Record<ActionName, string> = { accept: '接收协作事项', decline: '退回协作请求', reassign: '重新指派', start: '开始处理', cancel: '取消事项', 'transfer-requests': '发起团队转交', 'accept-transfer': '接收转交', progress: '记录进展', deliveries: '提交交付', approve: '验收通过', request_changes: '要求修改', spec: '更新验收标准', dependencies: '添加依赖事项', bindings: '关联本地待办', runs: '登记外部执行', 'run-event': '回报执行状态', 'run-cancel': '请求取消执行' };
 const terminalRuns = ['succeeded', 'failed', 'cancelled'];
 export function ItemAction({ action, detail, bootstrap, run, onClose, onSaved, onConflict }: { action: ActionName; detail: ItemDetail; bootstrap: Bootstrap; run?: Run; onClose: () => void; onSaved: (message: string) => void; onConflict: () => void }) {
   const { item } = detail;
   const [summary, setSummary] = useState('');
   const [reason, setReason] = useState('');
   const [assignee, setAssignee] = useState(() => {
+    if (action === 'reassign') return '';
     const eligible = bootstrap.users.filter(user => user.team_id === bootstrap.me.team_id && (!detail.pipeline_context || user.id !== item.reviewer_id));
-    return eligible.find(user => user.id === detail.pipeline_context?.requested_assignee_id)?.id ||
+    return eligible.find(user => user.id === item.requested_assignee_id || user.id === detail.pipeline_context?.requested_assignee_id)?.id ||
       eligible.find(user => user.id === bootstrap.me.id)?.id || eligible[0]?.id || '';
   });
-  const [target, setTarget] = useState(bootstrap.teams.find(team => team.id !== item.owner_team_id)?.id || '');
+  const internal = bootstrap.projects.find(project => project.id === item.project_id)?.scope === 'internal';
+  const [target, setTarget] = useState(internal && action === 'reassign' ? item.requesting_team_id : bootstrap.teams.find(team => team.id !== item.owner_team_id)?.id || item.owner_team_id);
   const [blocked, setBlocked] = useState(item.blocked_reason || '');
   const [waiting, setWaiting] = useState(item.waiting_on || '');
   const [nextAction, setNextAction] = useState(item.next_action || '');
@@ -41,7 +43,7 @@ export function ItemAction({ action, detail, bootstrap, run, onClose, onSaved, o
   const reasonActions = ['decline', 'cancel', 'transfer-requests', 'request_changes', 'spec'];
   async function upload(file: File) {
     setUploading(true); setError(null);
-    try { const form = new FormData(); form.set('file', file); const artifact = await api<Artifact>('/artifacts', { method: 'POST', body: form }); setArtifacts(current => [...current, { ...artifact, kind: artifactKind }]); }
+    try { const form = new FormData(); form.set('file', file); const artifact = await api<UploadedArtifact>('/artifacts', { method: 'POST', body: form }); setArtifacts(current => [...current, { ...artifact, kind: artifactKind }]); }
     catch (error) { setError(error); } finally { setUploading(false); }
   }
   function addLink() {
@@ -60,6 +62,7 @@ export function ItemAction({ action, detail, bootstrap, run, onClose, onSaved, o
       pipeline_attempt_id: detail.pipeline_context.attempt_id, pipeline_generation: detail.pipeline_context.generation,
     });
     if (['accept', 'accept-transfer'].includes(action)) body.assignee_id = assignee;
+    if (action === 'reassign') Object.assign(body, { target_team_id: target, assignee_id: assignee || null });
     if (reasonActions.includes(action)) body.reason = reason.trim();
     if (action === 'transfer-requests') body.target_team_id = target;
     if (action === 'progress') Object.assign(body, { summary: summary.trim(), blocked_reason: blocked.trim() || null, waiting_on: waiting.trim() || null, next_action: nextAction.trim() || null });
@@ -79,7 +82,8 @@ export function ItemAction({ action, detail, bootstrap, run, onClose, onSaved, o
     finally { setBusy(false); }
   }
   return <Dialog title={titles[action]} subtitle={`${item.number} · ${item.title}`} onClose={onClose} wide={['deliveries', 'spec', 'runs', 'bindings'].includes(action)}><form className="modal-form" onSubmit={submit}><ErrorBanner error={error} />
-    {['accept', 'accept-transfer'].includes(action) && <><div className="info-note">接收后，你的团队将负责推进该事项。{detail.pipeline_context && '流水线步骤的处理人与验收人必须使用不同账号。'}</div><Field label="指定负责人" required><select value={assignee} onChange={event => setAssignee(event.target.value)}>{bootstrap.users.filter(user => user.team_id === bootstrap.me.team_id && (!detail.pipeline_context || user.id !== item.reviewer_id)).map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></Field></>}
+    {['accept', 'accept-transfer'].includes(action) && <><div className="info-note">接收后，你的团队将负责推进该事项。{item.requested_assignee_id && '此事项已直接指派给你。'}{detail.pipeline_context && '流水线步骤的处理人与验收人必须使用不同账号。'}</div><Field label="指定负责人" required><select value={assignee} disabled={!!item.requested_assignee_id && action === 'accept'} onChange={event => setAssignee(event.target.value)}>{bootstrap.users.filter(user => user.team_id === bootstrap.me.team_id && (!detail.pipeline_context || user.id !== item.reviewer_id)).map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></Field></>}
+    {action === 'reassign' && <><Field label="接收团队" required hint={internal ? '组内协作固定为发起人的团队。' : undefined}><select value={target} disabled={internal} onChange={event => { setTarget(event.target.value); setAssignee(''); }}>{bootstrap.teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></Field><Field label="指定执行人" hint="不指定时由接收团队接单并分配。"><select value={assignee} onChange={event => setAssignee(event.target.value)}><option value="">接单时分配</option>{bootstrap.users.filter(user => user.team_id === target).map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></Field></>}
     {action === 'start' && <p className="dialog-copy">将事项标记为处理中。依赖事项需先完成；此操作不启动任何 agent。</p>}
     {action === 'cancel' && <div className="warning-note"><AlertCircle size={17} />取消后事项将结束。取消请求不代表宿主执行已停止，仍需执行端确认。</div>}
     {action === 'transfer-requests' && <><Field label="接收团队" required><select value={target} onChange={event => setTarget(event.target.value)}>{bootstrap.teams.filter(team => team.id !== item.owner_team_id).map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></Field><p className="field-hint">对方接收前，责任仍在当前负责团队。</p></>}

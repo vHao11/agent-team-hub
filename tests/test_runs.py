@@ -8,6 +8,7 @@ from conftest import (
     create_run,
     get_item,
     operation,
+    review,
     run_event,
     submit,
     success,
@@ -26,6 +27,22 @@ def test_run_success_never_completes_business_item(api):
     detail = success(api.get(f"/api/v1/work-items/{item['id']}", headers=auth()))
     assert detail["deliveries"] == []
     assert detail["reviews"] == []
+
+
+def test_ordinary_rework_run_uses_the_review_of_its_current_delivery(api):
+    item = active_item(api)
+    delivery = success(submit(api, item))
+    item = success(review(api, delivery, get_item(api, item), decision='request_changes', reason='补齐接口报告'))
+    item = success(command(api, item, 'progress', summary='开始补充', next_action='整理日志'))
+    run = success(create_run(api, item))
+    detail = success(api.get(f"/api/v1/work-items/{item['id']}", headers=auth()))
+    assert run['input_snapshot']['review_feedback'] == {
+        'review_id': detail['reviews'][0]['id'], 'delivery_id': delivery['id'],
+        'reviewer_id': 'u-lin', 'reason': '补齐接口报告',
+    }
+    success(run_event(api, run, 'succeeded', 1))
+    item = success(command(api, item, 'spec', person='lin', acceptance_spec=['验收新版'], reason='范围变更'))
+    assert 'review_feedback' not in success(create_run(api, item))['input_snapshot']
 
 
 def test_same_start_request_is_not_restarted(api):

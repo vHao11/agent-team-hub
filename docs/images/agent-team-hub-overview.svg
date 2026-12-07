@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 1250" role="img" aria-labelledby="title description">
+  <title id="title">Agent Team Hub 能力边界与协作流程</title>
+  <desc id="description">Web、CLI、DSH 和 MCP 接入共享 Hub。Hub 保存事项、流水线、交付验收、能力版本和执行记录，成员本机可选接入看板及执行器。流水线示例中，A、B 并行处理并分别验收，全部通过后激活 C；退回会进入新轮次重做。自动派发默认关闭，执行成功不等于验收，取消需要确认停止。</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#0b1020"/>
+      <stop offset="0.52" stop-color="#10192d"/>
+      <stop offset="1" stop-color="#0b1525"/>
+    </linearGradient>
+    <linearGradient id="hub" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#29254c"/>
+      <stop offset="1" stop-color="#172d45"/>
+    </linearGradient>
+    <filter id="soft-shadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dy="8"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.22"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#91a5ca" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#aa9dff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="1318" height="1248" rx="32" fill="url(#background)" stroke="#293a56" stroke-width="2"/>
+  <path d="M 990 1 H 1288 Q 1319 1 1319 32 V 190" fill="none" stroke="#6477ab" stroke-opacity="0.13" stroke-width="2"/>
+  <circle cx="1220" cy="105" r="92" fill="none" stroke="#8ba5e9" stroke-opacity="0.06"/>
+  <circle cx="1220" cy="105" r="62" fill="none" stroke="#8ba5e9" stroke-opacity="0.07"/>
+
+  <g font-family="Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <circle cx="70" cy="62" r="5" fill="#75d9e1"/>
+    <text x="86" y="69" fill="#8ccbd5" font-size="18" font-weight="700" letter-spacing="2.2">AGENT TEAM HUB / OVERVIEW</text>
+    <text x="64" y="130" fill="#f5f8ff" font-size="45" font-weight="700">跨团队协作，从接入到验收</text>
+    <text x="66" y="172" fill="#afbdd6" font-size="23">一个 Hub 保存协作事实，成员在各自环境中处理与协作</text>
+    <path d="M 64 198 H 1256" stroke="#2a3a53" stroke-width="1.5"/>
+
+    <rect x="64" y="222" width="42" height="29" rx="9" fill="#243651"/>
+    <text x="85" y="243" text-anchor="middle" fill="#a6dce4" font-size="17" font-weight="700">01</text>
+    <text x="120" y="245" fill="#f0f5ff" font-size="27" font-weight="700">能力与接入边界</text>
+    <text x="1256" y="244" text-anchor="end" fill="#8fa2bf" font-size="19">共享业务事实 · 本机按需接入</text>
+
+    <!-- Access -->
+    <rect x="64" y="270" width="286" height="320" rx="23" fill="#121f33" stroke="#2a405b" filter="url(#soft-shadow)"/>
+    <rect x="88" y="294" width="76" height="31" rx="10" fill="#1d3b4c"/>
+    <text x="126" y="316" text-anchor="middle" fill="#9be3e5" font-size="18" font-weight="700">入口</text>
+    <text x="88" y="356" fill="#f4f7ff" font-size="28" font-weight="700">选择协作入口</text>
+    <text x="88" y="386" fill="#9dafc8" font-size="20">多端访问同一 Hub</text>
+    <rect x="88" y="408" width="238" height="43" rx="11" fill="#1a2b42"/>
+    <rect x="88" y="461" width="238" height="43" rx="11" fill="#1a2b42"/>
+    <rect x="88" y="514" width="238" height="43" rx="11" fill="#1a2b42"/>
+    <circle cx="108" cy="430" r="4" fill="#74d5df"/>
+    <circle cx="108" cy="483" r="4" fill="#74d5df"/>
+    <circle cx="108" cy="536" r="4" fill="#74d5df"/>
+    <text x="124" y="437" fill="#dbe7f7" font-size="21">Web 工作台</text>
+    <text x="124" y="490" fill="#dbe7f7" font-size="21">CLI / DSH 工具</text>
+    <text x="124" y="543" fill="#dbe7f7" font-size="21">MCP / 其他 Harness</text>
+
+    <!-- Hub -->
+    <rect x="480" y="258" width="360" height="344" rx="25" fill="url(#hub)" stroke="#817dec" stroke-width="1.5" filter="url(#soft-shadow)"/>
+    <rect x="506" y="283" width="168" height="32" rx="10" fill="#6d63c7" fill-opacity="0.28"/>
+    <text x="590" y="305" text-anchor="middle" fill="#d7d0ff" font-size="17" font-weight="700" letter-spacing="0.8">HUB · 业务事实</text>
+    <text x="506" y="355" fill="#ffffff" font-size="30" font-weight="700">共享协作服务</text>
+    <text x="506" y="388" fill="#bdc8e4" font-size="20">身份、状态与交付的统一来源</text>
+    <circle cx="512" cy="422" r="4" fill="#a79cff"/>
+    <circle cx="674" cy="422" r="4" fill="#a79cff"/>
+    <circle cx="512" cy="460" r="4" fill="#a79cff"/>
+    <circle cx="674" cy="460" r="4" fill="#a79cff"/>
+    <text x="526" y="429" fill="#edf0ff" font-size="20">事项 / 流水线</text>
+    <text x="688" y="429" fill="#edf0ff" font-size="20">交付 / 验收</text>
+    <text x="526" y="467" fill="#edf0ff" font-size="20">能力版本</text>
+    <text x="688" y="467" fill="#edf0ff" font-size="20">Run 记录</text>
+    <path d="M 506 491 H 814" stroke="#9b9beb" stroke-opacity="0.28"/>
+    <text x="506" y="526" fill="#a8b8d5" font-size="18">数据保存在服务端</text>
+    <text x="506" y="559" fill="#e7ebff" font-size="22" font-weight="600">SQLite + 附件</text>
+
+    <!-- Local adapters -->
+    <rect x="970" y="270" width="286" height="320" rx="23" fill="#121f33" stroke="#2a405b" filter="url(#soft-shadow)"/>
+    <rect x="994" y="294" width="76" height="31" rx="10" fill="#1d3b4c"/>
+    <text x="1032" y="316" text-anchor="middle" fill="#9be3e5" font-size="18" font-weight="700">可选</text>
+    <text x="994" y="356" fill="#f4f7ff" font-size="28" font-weight="700">成员本机</text>
+    <text x="994" y="386" fill="#9dafc8" font-size="20">客户端桥接 · 适配器</text>
+    <rect x="994" y="405" width="238" height="65" rx="11" fill="#1a2b42"/>
+    <rect x="994" y="480" width="238" height="65" rx="11" fill="#1a2b42"/>
+    <text x="1010" y="432" fill="#e4ecf9" font-size="21" font-weight="600">本机看板</text>
+    <text x="1010" y="456" fill="#9dafc8" font-size="18">DSH / 其他看板</text>
+    <text x="1010" y="507" fill="#e4ecf9" font-size="21" font-weight="600">本机执行器</text>
+    <text x="1010" y="531" fill="#9dafc8" font-size="18">Superagent / 本机 CLI</text>
+    <text x="994" y="573" fill="#9dafc8" font-size="18">宿主提供模型与运行环境</text>
+
+    <!-- Relationships -->
+    <path d="M 359 435 H 470" fill="none" stroke="#91a5ca" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="415" y="416" text-anchor="middle" fill="#aebfd9" font-size="18">HTTP API</text>
+    <path d="M 850 435 H 960" fill="none" stroke="#91a5ca" stroke-width="2" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <text x="905" y="416" text-anchor="middle" fill="#aebfd9" font-size="18">对账 / Run</text>
+
+    <path d="M 64 634 H 1256" stroke="#2a3a53" stroke-width="1.5"/>
+    <rect x="64" y="659" width="42" height="29" rx="9" fill="#243651"/>
+    <text x="85" y="680" text-anchor="middle" fill="#a6dce4" font-size="17" font-weight="700">02</text>
+    <text x="120" y="682" fill="#f0f5ff" font-size="27" font-weight="700">从发起到交付</text>
+    <text x="1256" y="681" text-anchor="end" fill="#8fa2bf" font-size="19">示例：A、B 并行，C 等待两者验收通过</text>
+
+    <!-- Example pipeline -->
+    <g fill="#142238" stroke="#30435e">
+      <rect x="64" y="720" width="215" height="174" rx="19"/>
+      <rect x="310" y="720" width="215" height="174" rx="19"/>
+      <rect x="556" y="720" width="215" height="174" rx="19"/>
+      <rect x="802" y="720" width="215" height="174" rx="19"/>
+      <rect x="1048" y="720" width="208" height="174" rx="19"/>
+    </g>
+    <g fill="#7cd5df" font-size="16" font-weight="700" letter-spacing="1.2">
+      <text x="84" y="752">01 / SETUP</text>
+      <text x="330" y="752">02 / WORK</text>
+      <text x="576" y="752">03 / REVIEW</text>
+      <text x="822" y="752">04 / JOIN</text>
+      <text x="1068" y="752">05 / FINISH</text>
+    </g>
+    <g fill="#f3f6ff" font-size="25" font-weight="700">
+      <text x="84" y="792">定义并发起</text>
+      <text x="330" y="792">步骤 A / B</text>
+      <text x="576" y="792">分别交付</text>
+      <text x="822" y="792">全部前置通过</text>
+      <text x="1068" y="792">步骤 C</text>
+    </g>
+    <g fill="#b7c5db" font-size="19">
+      <text x="84" y="829">发布模板</text>
+      <text x="84" y="858">绑定团队与验收人</text>
+      <text x="330" y="829">接单后并行处理</text>
+      <text x="330" y="858">人工或 Agent 执行</text>
+      <text x="576" y="829">各自提交交付</text>
+      <text x="576" y="858">具名验收 A、B</text>
+      <text x="822" y="829">流程运行中</text>
+      <text x="822" y="858">激活步骤 C</text>
+      <text x="1068" y="829">接单 · 处理 · 交付</text>
+      <text x="1068" y="858">验收通过 → 完成</text>
+    </g>
+    <g fill="none" stroke="#91a5ca" stroke-width="1.8" marker-end="url(#arrow)">
+      <path d="M 282 806 H 304"/>
+      <path d="M 528 806 H 550"/>
+      <path d="M 774 806 H 796"/>
+      <path d="M 1020 806 H 1042"/>
+    </g>
+    <path d="M 664 900 V 923 H 418 V 900" fill="none" stroke="#aa9dff" stroke-width="1.8" marker-end="url(#arrow-accent)"/>
+    <text x="541" y="954" text-anchor="middle" fill="#c1baff" font-size="19">各步骤验收退回 → 新轮次重新处理</text>
+
+    <!-- Operating boundaries -->
+    <path d="M 64 980 H 1256" stroke="#2a3a53" stroke-width="1.5"/>
+    <text x="64" y="1021" fill="#f0f5ff" font-size="25" font-weight="700">运行边界</text>
+    <text x="1256" y="1019" text-anchor="end" fill="#8fa2bf" font-size="18">执行与业务验收分开记录</text>
+    <g fill="#132136" stroke="#293d57">
+      <rect x="64" y="1043" width="286" height="112" rx="17"/>
+      <rect x="366" y="1043" width="286" height="112" rx="17"/>
+      <rect x="668" y="1043" width="286" height="112" rx="17"/>
+      <rect x="970" y="1043" width="286" height="112" rx="17"/>
+    </g>
+    <g fill="#e8eefb" font-size="22" font-weight="700">
+      <text x="84" y="1082">自动派发</text>
+      <text x="386" y="1082">运行与验收</text>
+      <text x="688" y="1082">取消与停止</text>
+      <text x="990" y="1082">模型与环境</text>
+    </g>
+    <g fill="#b0bfd5" font-size="19">
+      <text x="84" y="1119">默认关闭，需显式启用</text>
+      <text x="386" y="1119">Run 成功仍需交付及验收</text>
+      <text x="688" y="1119">请求停止后需宿主确认</text>
+      <text x="990" y="1119">成员或宿主自行提供</text>
+    </g>
+    <text x="64" y="1201" fill="#91a4bf" font-size="19">流水线处理人与验收人使用不同账号 · 普通事项可直接创建，无需模板</text>
+  </g>
+</svg>

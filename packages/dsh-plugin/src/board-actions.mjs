@@ -49,7 +49,8 @@ export function createBoardActions(client, sync) {
           throw new HubError('UNKNOWN_ACTION', '不支持此看板操作。', { status: 400 });
       }
       // 业务写入已成功时，同步失败只能提示，不能把操作伪装成失败后自动重试。
-      const synchronization = await sync.syncAll().then(results => results.every(value => value.synced) ? 'synced' : 'pending', () => 'pending');
+      const synchronization = await sync.syncAll({ fresh: true }).then(
+        results => results.every(value => value.synced) ? 'synced' : 'pending', () => 'pending');
       return { result, synchronization };
     },
   };

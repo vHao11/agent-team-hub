@@ -80,6 +80,8 @@ Python 标准库示例 [`local-json-board.py`](../examples/adapters/local-json-b
 | `execution.find` | `dispatch_id` | 已有句柄，或 `null`；只查询，不新建执行 |
 | `execution.cancel` | `handle` | `requested` 和 `confirmed` 布尔值 |
 
+返工时将 `input_snapshot.review_feedback` 随其余固定输入交给 Agent。它包含验收原文 `reason`、`review_id`、`delivery_id` 和 `reviewer_id`。流水线返工还提供 `source_attempt_id` 标识被退回的轮次，当前轮次由 `input_snapshot.pipeline_attempt_id` 标识。执行器应兼容省略反馈的首次派发和旧快照。
+
 `execution.find` 和 `execution.cancel` 只在相应能力为 true 时调用。`workspace_ref` 是调用者提供的本地工作区定位信息；具体适配器必须核实宿主使用哪个目录，不能把它当成宿主已经接受该目录的证据。
 
 执行器可声明 `capabilities.install_pinned: true`，表示它接受桥接提供的固定版本安装证明。桥接按 Run 中的 `capability_id`、`release_id` 和版本读取不可变发布，将内置文本文件安装到 `<workspace>/.teamhub-runs/<dispatch_id>/capabilities/<capability_id>`，并在启动前检查清单、文件哈希及额外文件。`installed_capabilities` 包含目录、入口、版本和哈希，适配器必须核对并将路径传给宿主；缺少包、路径冲突或校验失败时拒绝启动。每次派发独占目录，不覆盖其他执行，目录保留供排查与审计。安装只写入文件，不执行脚本，也不代表已注册第三方 MCP、插件或应用。旧适配器不声明该字段时维持原行为，并应自行拒绝无法满足的固定能力。

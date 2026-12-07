@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+PANEL = json.loads((ROOT / 'packages/dsh-web-panel/package.json').read_text(encoding='utf-8'))
 
 
 def run(args, *, cwd, env, success=True):
@@ -31,6 +32,7 @@ def main():
     parser.add_argument('--runtime-dir', type=Path, required=True)
     parser.add_argument('--pnpm-compat-dir', type=Path, required=True)
     parser.add_argument('--existing-package', type=Path, required=True)
+    parser.add_argument('--previous-panel-package', type=Path, help='用支持旧包的宿主额外验证就地升级。')
     parser.add_argument('--panel-package', type=Path, required=True)
     args = parser.parse_args()
     runtime = args.runtime_dir.resolve()
@@ -55,6 +57,10 @@ def main():
         run(['git', 'add', 'scripts/start-workbench.ps1'], cwd=workbench, env=env)
         run(['git', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'test fixture'], cwd=workbench, env=env)
         run([str(node), str(dsh), 'plugin', '--profile', 'web', 'add', str(args.existing_package.resolve())], cwd=root, env=env)
+        local_plugins = ['dsh-team-hub']
+        if args.previous_panel_package:
+            run([str(node), str(dsh), 'plugin', '--profile', 'web', 'add', str(args.previous_panel_package.resolve())], cwd=root, env=env)
+            local_plugins.append(PANEL['name'])
         profile = home / 'profiles/web'
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
@@ -62,31 +68,32 @@ def main():
         machine_path = workbench / 'machine.local.json'
         machine_path.write_text(json.dumps({'dshHome': str(home), 'profile': 'web', 'nodeExe': str(node),
             'webPort': port, 'workbenchRoot': str(workbench), 'pnpmCmd': str(local / 'pnpm-compat/pnpm.cmd'),
-            'localProfile': {'version': 1, 'localBundles': ['dsh-team-hub'],
-                             'localDependencies': ['dsh-team-hub'], 'preferSharedDependencies': []}}), encoding='utf-8')
+            'localProfile': {'version': 1, 'localBundles': local_plugins,
+                             'localDependencies': local_plugins, 'preferSharedDependencies': []}}), encoding='utf-8')
         manifest = profile / 'package.json'
         original = {str(p): digest(p) for p in (machine_path, manifest, profile / 'pnpm-lock.yaml', profile / 'cordis.yml')}
         original_version = json.loads((profile / 'node_modules/dsh-team-hub/package.json').read_text(encoding='utf-8'))['version']
         command = ['powershell.exe', '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
                    str(ROOT / 'scripts/install-dsh-web-panel.ps1'), '-MachineFile', str(machine_path),
                    '-TeamHubHome', str(local), '-PackageFile', str(args.panel_package.resolve())]
+        persistent_package = local / f'{PANEL["name"]}-{PANEL["version"]}.tgz'
         run(command, cwd=root, env=dict(env, TEST_FAIL_SYNC='1'), success=False)
-        if (local / 'dsh-team-hub-web-0.1.0.tgz').exists() or any(digest(Path(p)) != value for p, value in original.items()):
+        if persistent_package.exists() or any(digest(Path(p)) != value for p, value in original.items()):
             raise RuntimeError('同步失败时没有保持原 profile。')
         wrong = list(command)
         wrong[wrong.index('-PackageFile') + 1] = str(args.existing_package.resolve())
         rejected = run(wrong, cwd=root, env=env, success=False)
-        if not (local / 'dsh-team-hub-web-0.1.0.tgz').is_file() or not (local / 'profile-backups').is_dir() \
+        if not persistent_package.is_file() or not (local / 'profile-backups').is_dir() \
                 or any(digest(Path(p)) != value for p, value in original.items()):
             changes = [Path(p).name for p, value in original.items() if digest(Path(p)) != value]
             raise RuntimeError(f'安装失败回滚检查未完成（变化：{changes}）：{rejected.stderr[-1500:]}')
         if json.loads((profile / 'node_modules/dsh-team-hub/package.json').read_text(encoding='utf-8'))['version'] != original_version:
             raise RuntimeError('安装回滚改变了原工具插件。')
-        (local / 'dsh-team-hub-web-0.1.0.tgz').unlink()
+        persistent_package.unlink()
         run(command, cwd=root, env=env)
         installed = json.loads((profile / 'node_modules/dsh-team-hub-web/package.json').read_text(encoding='utf-8'))
         updated = json.loads(machine_path.read_text(encoding='utf-8-sig'))
-        if installed['version'] != '0.1.0' or 'dsh-team-hub-web' not in updated['localProfile']['localBundles'] \
+        if installed['version'] != PANEL['version'] or 'dsh-team-hub-web' not in updated['localProfile']['localBundles'] \
                 or 'dsh-team-hub-web' not in updated['localProfile']['localDependencies']:
             raise RuntimeError('页面插件或严格模式登记不完整。')
         if json.loads((profile / 'node_modules/dsh-team-hub/package.json').read_text(encoding='utf-8'))['version'] != original_version:
@@ -97,6 +104,7 @@ def main():
             raise RuntimeError('重复安装产生了改动。')
         print(json.dumps({'result': 'passed', 'sync_failure_guard': True, 'rollback': True,
                           'strict_profile_registration': True, 'existing_plugin_preserved': True,
+                          'upgraded_previous_panel': bool(args.previous_panel_package),
                           'repeat_noop': True, 'production_modified': False}))
 
 

@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1420" viewBox="0 0 1440 1420" role="img" aria-labelledby="title description" xml:lang="zh-CN">
+<title id="title">一张图看懂：跨团队任务如何协作</title><desc id="description">发起团队在 Agent Team Hub 创建事项，接收团队接单并在自己的环境中人工或通过 Agent 处理；成员提交交付后由指定验收人通过或退回。Hub 保存事项、流水线、交付、共享能力与运行记录。并行流水线中，A、B 两个前置步骤均验收通过后才激活 C。</desc>
+<defs><style>
+    text{font-family:'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',Arial,sans-serif;fill:#25231f}
+    .canvas{fill:#faf9f6;stroke:#e5dfd4;stroke-width:1}
+    .panel{fill:#fff;stroke:#b9b0a2;stroke-width:1.4}
+    .core{fill:#26231f;stroke:#bb4b27;stroke-width:2}
+    .item{fill:#f3f1ec;stroke:#e3ddd3;stroke-width:1.1}
+    .coreitem{fill:#39342e;stroke:#554c40;stroke-width:1}
+    .optional{fill:#fff;stroke:#b9b0a2;stroke-width:1.5;stroke-dasharray:7 6}
+    .result{fill:#edf4ed;stroke:#90a696;stroke-width:1.2}
+    .accentbox{fill:#fff3eb;stroke:#bf512c;stroke-width:1.5}
+    .eyebrow{font-size:16px;font-weight:700;letter-spacing:1.2px;fill:#a64928}
+    .title{font-size:39px;font-weight:700}.subtitle{font-size:22px;fill:#6d675e}
+    .tag{font-size:17px;font-weight:700;fill:#9c4a2d}.heading{font-size:28px;font-weight:700}
+    .sub{font-size:20px;fill:#69635b}.itemtitle{font-size:23px;font-weight:700}.itemsub{font-size:19px;fill:#69635b}
+    .coretag{font-size:17px;font-weight:700;fill:#f0a786}.coretitle{font-size:32px;font-weight:700;fill:#fffdf8}
+    .coresub{font-size:20px;fill:#d2cabd}.coreitemtitle{font-size:23px;font-weight:700;fill:#f1b797}
+    .coreitemsub{font-size:19px;fill:#f0ede7}.corefoot{font-size:20px;fill:#d2cabd}
+    .section{font-size:27px;font-weight:700}.sectionnote{font-size:19px;fill:#a64928;font-weight:700}
+    .flowtitle{font-size:22px;font-weight:700}.flowsub{font-size:18px;fill:#69635b}
+    .branch{font-size:20px;font-weight:700;fill:#41684d}.small{font-size:18px;fill:#69635b}
+    .footerhead{font-size:19px;font-weight:700;fill:#a64928}.footervalue{font-size:23px;font-weight:700}.footertext{font-size:19px;fill:#5f5a53}
+    .edge{fill:none;stroke:#bd4e29;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#arrow)}
+    .back{fill:none;stroke:#547b5e;stroke-width:2.3;stroke-dasharray:7 5;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#back-arrow)}
+    .edgelabel{font-size:15px;font-weight:700;fill:#a64928}.feedback{font-size:18px;font-weight:700;fill:#41684d}
+  </style><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#bd4e29"/></marker><marker id="back-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#547b5e"/></marker></defs>
+<rect x="1" y="1" width="1438" height="1418" rx="22" class="canvas"/>
+<text x="40" y="42" class="eyebrow">AGENT TEAM HUB / OVERVIEW</text>
+<text x="40" y="96" class="title">一张图看懂：跨团队任务如何协作</text>
+<text x="40" y="133" class="subtitle">先看上方的三方关系，再看下方从发起到验收的主线。</text>
+<rect x="40" y="180" width="300" height="440" rx="18" class="panel"/>
+<text x="64" y="218" class="tag">发起团队</text>
+<text x="64" y="261" class="heading">提出协作事项</text>
+<text x="64" y="293" class="sub">说明目标与验收要求</text>
+<rect x="64" y="316" width="252" height="92" rx="12" class="item"/>
+<text x="80" y="350" class="itemtitle">发起事项</text>
+<text x="80" y="382" class="itemsub">目标 · 接收团队 · 验收条件</text>
+<rect x="64" y="423" width="252" height="92" rx="12" class="item"/>
+<text x="80" y="457" class="itemtitle">跟进进展</text>
+<text x="80" y="489" class="itemsub">查看状态、阻塞和交付</text>
+<text x="64" y="580" class="small">接单前，发起团队继续负责</text>
+<rect x="400" y="180" width="570" height="440" rx="20" class="core"/>
+<text x="428" y="218" class="coretag">共享协作服务</text>
+<text x="428" y="262" class="coretitle">Agent Team Hub</text>
+<text x="428" y="294" class="coresub">一个地方记录跨团队协作事实</text>
+<rect x="426" y="318" width="250" height="93" rx="11" class="coreitem"/>
+<text x="444" y="353" class="coreitemtitle">事项与流水线</text>
+<text x="444" y="384" class="coreitemsub">责任 · 状态 · 进度</text>
+<rect x="693" y="318" width="250" height="93" rx="11" class="coreitem"/>
+<text x="711" y="353" class="coreitemtitle">交付与验收</text>
+<text x="711" y="384" class="coreitemsub">版本 · 材料 · 结果</text>
+<rect x="426" y="429" width="250" height="93" rx="11" class="coreitem"/>
+<text x="444" y="464" class="coreitemtitle">团队工具库</text>
+<text x="444" y="495" class="coreitemsub">共享 Skill / 脚本</text>
+<rect x="693" y="429" width="250" height="93" rx="11" class="coreitem"/>
+<text x="711" y="464" class="coreitemtitle">Agent 运行记录</text>
+<text x="711" y="495" class="coreitemsub">派发 · 进度 · 结果</text>
+<text x="428" y="579" class="corefoot">共享数据保存在 Hub：SQLite + 附件</text>
+<rect x="1030" y="180" width="370" height="440" rx="18" class="panel"/>
+<text x="1054" y="218" class="tag">接收团队</text>
+<text x="1054" y="261" class="heading">接单后处理</text>
+<text x="1054" y="293" class="sub">成员在自己的环境中工作</text>
+<rect x="1054" y="316" width="322" height="93" rx="12" class="item"/>
+<text x="1070" y="350" class="itemtitle">人工处理</text>
+<text x="1070" y="382" class="itemsub">更新进度、处理阻塞</text>
+<rect x="1054" y="423" width="322" height="122" rx="12" class="optional"/>
+<text x="1070" y="457" class="itemtitle">可选：Agent 执行</text>
+<text x="1070" y="489" class="itemsub">DSH / Codex / Claude Code</text>
+<text x="1070" y="518" class="itemsub">OpenCode 等，按需配置</text>
+<text x="1054" y="582" class="small">自动派发默认关闭，需显式启用</text>
+<path class="edge" d="M347 362H392"/>
+<text x="369" y="344" class="edgelabel" text-anchor="middle">发起</text>
+<path class="edge" d="M977 362H1022"/>
+<text x="999" y="344" class="edgelabel" text-anchor="middle">分配</text>
+<path class="back" d="M1022 552H978"/>
+<text x="999" y="540" class="edgelabel" text-anchor="middle">回报</text>
+<rect x="40" y="655" width="1360" height="268" rx="18" class="panel"/>
+<text x="64" y="696" class="section">主线：从发起到验收</text>
+<text x="1375" y="696" class="sectionnote" text-anchor="end">Agent 运行成功不等于事项完成</text>
+<rect x="64" y="722" width="240" height="98" rx="12" class="item"/>
+<text x="80" y="760" class="flowtitle">01 / 发起</text>
+<text x="80" y="792" class="flowsub">目标 · 验收条件</text>
+<path class="edge" d="M310 772H328"/>
+<rect x="336" y="722" width="240" height="98" rx="12" class="item"/>
+<text x="352" y="760" class="flowtitle">02 / 接单</text>
+<text x="352" y="792" class="flowsub">承接团队接受</text>
+<path class="edge" d="M582 772H600"/>
+<rect x="608" y="722" width="240" height="98" rx="12" class="item"/>
+<text x="624" y="760" class="flowtitle">03 / 处理</text>
+<text x="624" y="792" class="flowsub">人工或 Agent</text>
+<path class="edge" d="M854 772H872"/>
+<rect x="880" y="722" width="240" height="98" rx="12" class="item"/>
+<text x="896" y="760" class="flowtitle">04 / 提交交付</text>
+<text x="896" y="792" class="flowsub">结果 · 附件 · 链接</text>
+<path class="edge" d="M1126 772H1144"/>
+<rect x="1152" y="722" width="240" height="98" rx="12" class="accentbox"/>
+<text x="1168" y="760" class="flowtitle">05 / 具名验收</text>
+<text x="1168" y="792" class="flowsub">通过 / 退回重做</text>
+<path class="back" d="M1272 826V858H728V826"/>
+<text x="1000" y="888" class="feedback" text-anchor="middle">退回后继续处理并重新提交</text>
+<rect x="40" y="952" width="740" height="250" rx="18" class="panel"/>
+<text x="64" y="995" class="section">可选：并行流水线</text>
+<text x="64" y="1025" class="small">多个团队可并行，全部前置通过后继续</text>
+<rect x="64" y="1042" width="220" height="48" rx="9" class="result"/>
+<text x="174" y="1074" class="branch" text-anchor="middle">步骤 A · 验收通过</text>
+<rect x="64" y="1102" width="220" height="48" rx="9" class="result"/>
+<text x="174" y="1134" class="branch" text-anchor="middle">步骤 B · 验收通过</text>
+<path class="edge" d="M291 1066H333V1096H408"/>
+<path class="edge" d="M291 1126H333V1096H408"/>
+<rect x="416" y="1060" width="336" height="72" rx="11" class="accentbox"/>
+<text x="584" y="1103" class="flowtitle" text-anchor="middle">步骤 C 才激活</text>
+<text x="64" y="1182" class="small">验收退回可重做；流程也支持暂停和回退</text>
+<rect x="805" y="952" width="595" height="250" rx="18" class="panel"/>
+<text x="830" y="995" class="section">团队共享能力</text>
+<rect x="830" y="1020" width="545" height="100" rx="12" class="item"/>
+<text x="850" y="1058" class="itemtitle">发布固定版本的 Skill / 脚本</text>
+<text x="850" y="1093" class="itemsub">团队按需安装和使用</text>
+<text x="830" y="1178" class="small">具体安装方式取决于能力类型和宿主</text>
+<rect x="40" y="1232" width="1360" height="150" rx="18" class="panel"/>
+<text x="64" y="1270" class="footerhead">使用入口</text>
+<text x="64" y="1313" class="footervalue">Web · CLI · MCP · DSH 插件</text>
+<path d="M685 1253V1360" stroke="#e2ddd4" stroke-width="1.3"/>
+<text x="716" y="1270" class="footerhead">执行与数据</text>
+<text x="716" y="1312" class="footertext">Hub 保存共享记录；成员环境负责实际执行</text>
+<text x="716" y="1344" class="footertext">模型账号由成员提供，自动派发默认关闭</text>
+</svg>

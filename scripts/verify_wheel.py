@@ -14,20 +14,39 @@ import tempfile
 import zipfile
 
 CHECK = r'''
+from contextlib import closing
 from pathlib import Path
-import asyncio, json, re, sys, tomllib
+import asyncio, json, re, sqlite3, sys, tomllib
 import teamhub
 from teamhub.app import create_app
-from teamhub import connection, harness_config, mcp_server
+from teamhub import capability_packages, connection, db, harness_config, mcp_server, migrations
 from fastapi.testclient import TestClient
 root = Path(sys.argv[1])
 assert Path(teamhub.__file__).is_relative_to(root / 'installed')
-for module in (connection, harness_config, mcp_server):
+for module in (capability_packages, connection, db, harness_config, mcp_server, migrations):
     assert Path(module.__file__).is_relative_to(root / 'installed')
+if sys.argv[2]:
+    assert teamhub.__version__ == sys.argv[2]
+assert db.SCHEMA_VERSION == 3
 config = tomllib.loads(harness_config.render_config('codex'))
 assert config['mcp_servers']['agent-team-hub']['args'] == ['-m', 'teamhub.mcp_server']
 mcp_tools = asyncio.run(mcp_server.build_server(url='http://127.0.0.1:8765', token='wheel-probe-only').list_tools())
 assert len(mcp_tools) >= 48
+assert any(tool.name == 'ledger_reassign' for tool in mcp_tools)
+legacy = root / 'legacy'
+legacy.mkdir()
+fixture = Path(sys.argv[3])
+with closing(sqlite3.connect(legacy / 'teamhub.db')) as database, database:
+    database.execute('PRAGMA foreign_keys=ON')
+    for name in ('teamhub-v2-schema.sql', 'teamhub-v2-records.sql'):
+        database.executescript((fixture / name).read_text(encoding='utf-8'))
+db.Database(legacy).close()
+with closing(sqlite3.connect(legacy / 'teamhub.db')) as database:
+    assert database.execute('SELECT version FROM schema_versions').fetchone() == (3,)
+    assert database.execute('SELECT scope FROM projects').fetchone() == ('flexible',)
+    assert database.execute('SELECT id, work_item_id FROM pipeline_attempts').fetchall() == [('attempt-old', 'item-old')]
+    assert database.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+    assert database.execute('PRAGMA foreign_key_check').fetchall() == []
 with TestClient(create_app(root / 'data', demo=True)) as client:
     html = client.get('/')
     assert html.status_code == 200 and 'Team Hub' in html.text
@@ -40,14 +59,17 @@ with TestClient(create_app(root / 'data', demo=True)) as client:
     script = next(cap for cap in capabilities if cap['kind'] == 'script')
     release = client.get('/api/v1/capabilities/' + script['id'] + '/releases/0.1.0', headers=headers).json()
     assert 'summarize.py' in release['files']
+    download = client.get('/api/v1/capabilities/' + script['id'] + '/releases/0.1.0/download', headers=headers)
+    assert download.status_code == 200 and download.content.startswith(b'PK')
     assert not any('__pycache__' in name or name.endswith('.pyc') for name in release['files'])
-    print(json.dumps({'wheel_install': 'passed', 'packaged_ui_assets': len(assets), 'seed_items': 6, 'packaged_capabilities': 'passed', 'packaged_mcp_tools': len(mcp_tools), 'packaged_config_generator': 'passed'}))
+    print(json.dumps({'wheel_install': 'passed', 'packaged_ui_assets': len(assets), 'seed_items': 6, 'packaged_capabilities': 'passed', 'packaged_mcp_tools': len(mcp_tools), 'packaged_config_generator': 'passed', 'packaged_v2_upgrade': 'passed'}))
 '''
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('wheel')
+    parser.add_argument('--expected-version', default='')
     arguments = parser.parse_args()
     wheel = Path(arguments.wheel).resolve()
     with zipfile.ZipFile(wheel) as archive:
@@ -58,7 +80,9 @@ def main():
         if install.returncode:
             raise RuntimeError(install.stderr)
         environment = dict(os.environ, PYTHONPATH=str(target))
-        checked = subprocess.run([sys.executable, '-c', CHECK, temporary], cwd=temporary, env=environment, capture_output=True, text=True)
+        fixtures = Path(__file__).resolve().parents[1] / 'tests/fixtures'
+        checked = subprocess.run([sys.executable, '-c', CHECK, temporary, arguments.expected_version, str(fixtures)],
+                                 cwd=temporary, env=environment, capture_output=True, text=True)
         if checked.returncode:
             raise RuntimeError(checked.stderr)
         print(checked.stdout.strip())

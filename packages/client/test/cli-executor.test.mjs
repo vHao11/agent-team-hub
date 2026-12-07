@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { StdioExecutionAdapter } from '../src/stdio-adapter.mjs';
 import { prepareRuntimeCapabilities } from '../src/runtime-capabilities.mjs';
 
-const program = fileURLToPath(new URL('../src/cli-executor.mjs', import.meta.url));
+const program = process.env.TEAMHUB_PACKED_CLI
+  ? path.resolve(path.dirname(process.env.TEAMHUB_PACKED_CLI), '../lib/client/cli-executor.mjs')
+  : fileURLToPath(new URL('../src/cli-executor.mjs', import.meta.url));
 const fake = fileURLToPath(new URL('./fixtures/fake-cli-harness.mjs', import.meta.url));
 
 async function fixture(t, harness) {
@@ -35,14 +37,24 @@ for (const harness of ['codex', 'claude', 'opencode']) {
   test(`${harness} adapter starts once, persists results, and recovers by dispatch ID`, async t => {
     const f = await fixture(t, harness);
     assert.equal((await f.adapter.probe()).available, true);
+    const feedback = {
+      review_id: 'review-1', delivery_id: 'delivery-1', reviewer_id: 'qa-reviewer',
+      source_attempt_id: 'attempt-1', reason: '请补测断网后重连，并附上本轮报告。',
+    };
     const input = { item_id: 'wi-1', run_id: 'run-1', dispatch_id: 'dispatch-1', workspace_ref: f.dir,
-      input_snapshot: { title: '测试', description: '隔离任务', acceptance_spec: ['完成'] }, capability_releases: [], spec_revision: 1, assignment_generation: 1 };
+      input_snapshot: { title: '测试', description: '隔离任务', acceptance_spec: ['完成'],
+        pipeline_attempt_id: 'attempt-2', review_feedback: feedback },
+      capability_releases: [], spec_revision: 1, assignment_generation: 1 };
     const handle = await f.adapter.start(input);
     assert.equal((await f.adapter.start(input)).run_id, handle.run_id);
     const state = await waitFor(f.adapter, handle, ['succeeded', 'failed', 'unknown']);
     assert.equal(state.status, 'succeeded'); assert.match(state.summary, /完成/);
     assert.equal((await f.adapter.findByDispatchId(input.dispatch_id)).run_id, handle.run_id);
     assert.equal((await fs.readFile(f.marker, 'utf8')).trim().split('\n').length, 1);
+    const prompt = await fs.readFile(f.marker + '.prompt', 'utf8');
+    const received = JSON.parse(prompt.slice(prompt.indexOf('\n') + 1));
+    assert.equal(received.pipeline_attempt_id, 'attempt-2');
+    assert.deepEqual(received.review_feedback, feedback);
     if (harness === 'opencode') {
       const profile = JSON.parse(await fs.readFile(f.marker + '.config', 'utf8'));
       assert.equal(profile.mode, 'primary');

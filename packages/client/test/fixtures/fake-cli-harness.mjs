@@ -4,7 +4,9 @@ import { spawn } from 'node:child_process';
 const [marker, ...args] = process.argv.slice(2);
 if (args.includes('--version')) { process.stdout.write('test-harness 1.0\n'); process.exit(0); }
 let input = '';
+process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) input += chunk;
+await fs.writeFile(marker + '.prompt', input);
 await fs.appendFile(marker, 'started\n');
 if (process.env.FAKE_HARNESS_CHILD_MARKER) {
   const script = "setTimeout(()=>require('node:fs').writeFileSync(process.argv[1],'escaped'),3000)";

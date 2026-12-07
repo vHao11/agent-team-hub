@@ -1,4 +1,4 @@
-/** Tool shape follows DSH docs/user/develop/basic/tool.md at 0.2.2-rc.2. */
+/** Tool shape follows DSH docs/user/develop/basic/tool.md at 0.2.2-rc.5. */
 export function createToolDefinitions(defineTool, client, bridge, registry, boardSync = null, boardSyncFor = () => boardSync, autoDispatch = null) {
   const str = (description, required = true) => ({ type: 'string', ...(required ? { required: true } : {}), description });
   const num = (description, required = true) => ({ type: 'integer', ...(required ? { required: true } : {}), description });
@@ -57,6 +57,13 @@ export function createToolDefinitions(defineTool, client, bridge, registry, boar
       action === 'accept' ? '按明确请求接单；不会启动本机 Agent。' : action === 'start' ? '登记人工开始处理；不会启动本机 Agent。' : '更新进度、阻塞原因或下一步；不会自动验收。',
       { ...item, ...operation, ...version, data_json: str(action === 'progress' ? '包含 summary，可选 blocked_reason/waiting_on/next_action。' : '可选 JSON 对象，accept 可以指定 assignee_id。', action === 'progress') },
       args => client.command(args.work_item_id, action, { ...(args.data_json ? parse(args.data_json) : {}), operation_id: args.operation_id, expected_version: args.expected_version }))),
+    make('ledger_decline', '按明确请求退回普通协作事项，并记录原因；不会重新指派或启动执行。', {
+      ...item, ...operation, ...version, reason: str('退回原因。'),
+    }, args => client.command(args.work_item_id, 'decline', { operation_id: args.operation_id, expected_version: args.expected_version, reason: args.reason })),
+    make('ledger_reassign', '将已退回的普通协作事项重新发给指定团队，可选指定该团队成员；不会自动接单。', {
+      ...item, ...operation, ...version, target_team_id: str('接收团队 ID。'), assignee_id: str('可选：接收团队中的指定成员 ID。', false),
+    }, args => client.command(args.work_item_id, 'reassign', { operation_id: args.operation_id, expected_version: args.expected_version,
+      target_team_id: args.target_team_id, ...(args.assignee_id ? { assignee_id: args.assignee_id } : {}) })),
     make('ledger_submit', '提交交付并等待验收。data_json 包含 spec_revision/summary/artifacts，可选 run_ids；共享 URL 不能为本机文件路径。', {
       ...item, ...operation, ...version, ...data,
     }, args => client.submitDelivery(args.work_item_id, { ...parse(args.data_json), operation_id: args.operation_id, expected_version: args.expected_version })),

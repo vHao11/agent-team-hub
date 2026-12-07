@@ -9,13 +9,13 @@
 | HTTP 客户端 `@agent-team-hub/client` | 台账、交付、审核、附件上传、绑定、Run、能力版本与组工具集 | Node 24 测试；异常、版本冲突、幂等请求转发 | 实际网络与正式成员权限配置 |
 | CLI `@agent-team-hub/cli` | JSON 输入输出、离线进度队列、固定版本安装与显式脚本执行 | 子进程 → HTTP 测试、安装路径与执行测试 | Windows 路径、Python 安装位置 |
 | 官方 Python MCP SDK | stdio；协作、并行流水线、回退、文本交付验收、能力发布、团队工具集与协议发现 | 官方 `ClientSession` → stdio → 真实 Hub；双身份和跨组流程测试 | 宿主权限与真实会话 ID 获取 |
-| DSH bundle `dsh-team-hub` | 25 个 `teamhub_*` 原生工具；流程关联、自动派发、AdapterRegistry 与跨语言适配器 | Windows rc.1 隔离 profile 与本机真实 Superagent 验证 | 其他 DSH 版本与目标 profile 的验证 |
-| DSH 页面插件 `dsh-team-hub-web` | 左侧「团队协作台」入口，在 DSH 主面板内嵌 Hub 网页 | Windows rc.1 隔离 profile 已验证页面、令牌登录、窄屏、离线与安装回滚 | 目标 profile 的安装和浏览器可访问地址 |
+| DSH bundle `dsh-team-hub` | 27 个 `teamhub_*` 原生工具；普通事项退回和重新指派、流程关联、自动派发及适配器 | 历史 0.5.1 版本的 Windows rc.1 隔离 profile 与本机真实 Superagent 验证；0.6.0 候选已在 Windows rc.5 隔离 profile 复验，结果见验收记录 | 目标 profile 的升级及实际业务验证 |
+| DSH 页面插件 `dsh-team-hub-web` | 左侧「团队协作台」入口，在 DSH 主面板内嵌 Hub 网页 | Windows rc.1 隔离 profile 已验证页面、令牌登录、窄屏、离线与安装回滚；rc.5 隔离 profile 复验演示浏览器流程、侧栏入口、iframe 导航与离线重试 | 目标 profile 的安装和浏览器可访问地址 |
 | DSH 待办看板双向联动 | 稳定外部键、状态对账、显式业务命令与掉线提示 | 真实 `dsh-todo-kanban`、DSH rc.1、Hub 和浏览器的隔离跨组闭环 | 其他目标 profile 更新、重启和正式数据备份 |
-| 增强 Superagent 自动启动 | 固定目录核验、单次派发、本机持久记录与状态核对 | 真实本机只读模型任务；模拟响应丢失后找回同一工单并完成两组并行汇合 | 停止回执不证明执行已停止；不支持自动安装固定工具版本；找回依赖当前宿主触发键算法 |
+| 增强 Superagent 自动启动 | 固定目录核验、单次派发、本机持久记录与状态核对；派发时安装并校验固定能力文件 | 真实本机只读模型任务；模拟响应丢失后找回同一工单并完成两组并行汇合 | 停止回执不证明执行已停止；能力文件不会自动注册为宿主插件或 MCP；找回依赖当前宿主触发键算法 |
 | 其他 agent harness | 专用配置生成、MCP/CLI、session 绑定；Codex、Claude Code、OpenCode V2 本机执行器 | Codex、Claude Code 的真实只读任务及恢复已验证；OpenCode 真实模型、固定 Skill 和跨组汇合已验证 | 其他宿主仍需专用适配；Windows CLI 可确认受监管的进程组退出，其他平台停止结果可能未知 |
 | 通用本机适配器协议 v1 | 看板和执行器能力发现、跨语言 JSON-RPC stdio、独立订阅和安全恢复 | Python 参考看板及模拟执行器通过真实 Hub、MCP、CLI 的跨组闭环 | 每种实际第三方宿主仍需实现并验证自己的适配器 |
-| 共享工具库 | Skill/脚本样例、不可变版本、宿主 Skill 安装目录、工具集引用 | 三种目录实际写文件；样例脚本可运行；安装不执行代码 | MCP/plugin/workflow/app 类型目前为目录与 manifest；既有宿主会话的 Skill 加载需确认 |
+| 共享工具库 | 不可变文本文件包、下载校验清单、Skill/脚本安装与工具集引用 | 三种 Skill 目录实际写文件；样例脚本可运行；安装不执行代码 | MCP/plugin/workflow/app 不自动注册或部署；既有宿主会话的 Skill 加载需确认 |
 
 DSH 默认探测 `dsh-todo-kanban` 的可选进程内服务；缺少兼容服务时 `teamhub_status` 显示看板不可用。Superagent 执行适配器默认关闭，只有显式配置后才注册；不会用测试替身声称已启动真实 Agent。
 
@@ -39,11 +39,13 @@ node packages/cli/bin/teamhub.mjs items list --view inbox
 Push-Location packages/cli
 npm pack --pack-destination dist
 Pop-Location
-npm install -g ./packages/cli/dist/agent-team-hub-cli-0.2.0.tgz
+npm install -g ./packages/cli/dist/agent-team-hub-cli-0.6.0.tgz
 teamhub --help
 ```
 
 首次自行打包前若 `dist` 不存在，先创建目录。CLI bin 为 `teamhub`；Python 服务端命令使用 `python -m teamhub` 或 `teamhub-server`，不要混淆两者。通用本机适配器的配置和命令见 [协议说明](../docs/adapter-protocol-v1.md)。
+
+普通事项退回后，可使用 `teamhub items reassign <事项ID> --version <当前版本> --data @reassign.json --operation-id <稳定请求ID>`；JSON 包含 `target_team_id` 和可选 `assignee_id`。DSH 原生入口对应 `teamhub_ledger_decline` 和 `teamhub_ledger_reassign`，流水线步骤仍使用流水线自己的重新指派命令。
 
 ### 业务命令
 
@@ -148,20 +150,20 @@ $env:TEAMHUB_TOKEN = "<当前成员令牌>"
 
 此命令等待 MCP JSON-RPC stdio 输入，适合由宿主启动。不要把 Hub HTTP 地址误当成远程 MCP endpoint。`python -m teamhub.harness_config --harness <目标>` 会生成宿主自己的 JSON/TOML；各宿主示例位于 `examples/mcp/`，Python 路径应为本机绝对路径。生成器支持私有连接文件，也支持目标宿主正确的环境变量写法。配置与加载步骤见 [跨 Harness 接入](../docs/cross-harness.md)。
 
-工具共 48 个：台账、材料、能力目录、工具集、绑定与 Run、流水线模板及步骤操作，以及 `hub_integration_contract` 协议发现。具体调用和轮次约束见 [串行流水线说明](../docs/pipeline-workflows.md)。业务写工具要求稳定操作 ID，版本化操作要求 `expected_version`；附件上传不提供幂等回执，应引用实际返回的附件 ID。文本附件上限 2 MiB UTF-8，二进制使用 Web/CLI。MCP 不自动执行脚本或启动 Agent。标准输出只用于协议；日志和配置错误进入 stderr。
+工具包括台账、材料、能力目录、工具集、绑定与 Run、流水线模板及步骤操作，以及 `hub_integration_contract` 协议发现。具体调用和轮次约束见 [流水线说明](../docs/pipeline-workflows.md)。业务写工具要求稳定操作 ID，版本化操作要求 `expected_version`；附件上传不提供幂等回执，应引用实际返回的附件 ID。文本附件上限 2 MiB UTF-8，二进制使用 Web/CLI。MCP 不自动执行脚本或启动 Agent。标准输出只用于协议；日志和配置错误进入 stderr。
 
 HTTPX 默认不继承系统代理变量，便于连接本机和明确配置的 Hub。确需组织代理时显式设置 `TEAMHUB_TRUST_ENV=1`，并安装该代理所需的 HTTPX 组件。
 
 ## 5. DSH 原生 bundle
 
-实现依据为官方 [构建工具文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/tool.md)、[配置文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/config.md) 和 [bundle 安装文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)。SDK 开发依赖固定 `0.2.2-rc.2`，Node 要求 `>=24.9.0`。0.3.0 已在 Windows rc.1 隔离 profile 验证加载；原版曾在官方 rc.1 和 rc.2 验证加载。`engines.dsh` 与 SDK peer 声明这两个版本，0.3.0 的 rc.2 和其他版本需要重新验证。
+SDK 开发依赖固定 `0.2.2-rc.5`，Node 要求 `>=24.9.0`。0.6.0 候选已在 Windows rc.1、rc.3 和 rc.5 的隔离 profile 验证加载和普通事项重新指派。rc.5 会按 `engines.dsh` 拒绝未声明支持的 bundle，因此升级 DSH 后必须使用包含目标版本的插件包。实现依据见官方 [构建工具文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/tool.md)、[配置文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/config.md) 和 [bundle 安装文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)。
 
 ```powershell
 node packages/dsh-plugin/build.mjs
 Push-Location packages/dsh-plugin
 npm pack --pack-destination dist
 Pop-Location
-dsh plugin --profile web add ./packages/dsh-plugin/dist/dsh-team-hub-0.3.0.tgz
+dsh plugin --profile web add ./packages/dsh-plugin/dist/dsh-team-hub-0.6.0.tgz
 dsh --profile web --dump-config
 ```
 

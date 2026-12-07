@@ -6,7 +6,7 @@
 
 - Python 3.11 或更新版本，能够使用 `python`；本次后端测试使用 Python 3.12.14。
 - 构建 Web 或使用 CLI：Node.js 22 或更新版本，能够使用 `node` 与 `npm`。
-- 使用 DSH 插件：Node.js 至少 24.9.0，支持 DSH `0.2.2-rc.1` 和 `0.2.2-rc.2`。两版已在隔离 Linux 宿主完成安装和工具调用验证，Windows 环境仍需实际执行验收。自动安装入口见 [安装到现有 DSH](dsh-installation.md)。
+- DSH 插件要求 Node.js 24.9+，支持 DSH `0.2.2-rc.1` 至 `0.2.2-rc.5`。当前工具插件已在 Windows 的 rc.1、rc.3 和 rc.5 隔离 profile 验证安装和工具调用。见 [安装到现有 DSH](dsh-installation.md)。
 - 下载并解压完整项目源码。
 
 在 PowerShell 中进入解压后的 `agent-team-hub` 目录。

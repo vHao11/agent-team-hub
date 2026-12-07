@@ -28,15 +28,23 @@ class Versioned(Mutation):
     expected_version: int = Field(ge=1)
 
 
+class ArtifactLink(Input):
+    label: ShortText
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    kind: str = 'document'
+
+
 class CreateItem(Mutation):
     title: ShortText
     description: LongText = ''
     project_id: Identifier
     target_team_id: Identifier
+    assignee_id: Identifier | None = None
     reviewer_id: Identifier | None = None
     priority: Literal['normal', 'high', 'urgent'] = 'normal'
     due_at: str | None = None
     acceptance_spec: Criteria
+    input_artifacts: list[ArtifactLink] = Field(default_factory=list, max_length=100)
 
     @field_validator('due_at')
     @classmethod
@@ -58,6 +66,11 @@ class Transfer(Reason):
     target_team_id: Identifier
 
 
+class Reassign(Versioned):
+    target_team_id: Identifier
+    assignee_id: Identifier | None = None
+
+
 class Progress(Versioned):
     summary: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10000)]
     blocked_reason: LongText | None = None
@@ -72,12 +85,6 @@ class Spec(Reason):
 
 class Dependency(Versioned):
     depends_on_id: Identifier
-
-
-class ArtifactLink(Input):
-    label: ShortText
-    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
-    kind: str = 'document'
 
 
 class Delivery(Versioned):
@@ -143,6 +150,12 @@ class Toolset(Mutation):
 
 class Team(Mutation):
     name: ShortText
+
+
+class Project(Mutation):
+    name: ShortText
+    description: Annotated[str, StringConstraints(max_length=50000)] = ''
+    scope: Literal['flexible', 'internal'] = 'flexible'
 
 
 class User(Team):
@@ -218,5 +231,5 @@ class PipelineRollback(Versioned):
 COMMANDS = {
     'accept': Accept, 'decline': Reason, 'start': Versioned, 'cancel': Reason,
     'transfer-requests': Transfer, 'accept-transfer': Accept, 'progress': Progress,
-    'spec': Spec, 'dependencies': Dependency,
+    'spec': Spec, 'dependencies': Dependency, 'reassign': Reassign,
 }

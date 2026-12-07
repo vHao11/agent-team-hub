@@ -1,73 +1,46 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowRight, FilePlus2, GitBranch, Plus, RefreshCw } from 'lucide-react';
 import { write } from '../api';
 import { useApi } from '../hooks';
-import type { Bootstrap, PipelineStepView, PipelineView, WorkflowTemplate, WorkflowVersion } from '../types';
+import type { Bootstrap, PipelinePage, PipelineStepView, PipelineView, WorkflowVersion } from '../types';
 import { Dialog, EmptyState, ErrorBanner, Field, Loading, PageHeader } from './ui';
+import { CreatePipeline } from './CreatePipeline';
 
 const pipelineLabels: Record<string, string> = { draft: '草稿', active: '进行中', paused: '已暂停', completed: '已完成', cancelled: '已取消' };
 const stepLabels: Record<string, string> = { waiting: '未开始', awaiting_accept: '待接单', declined: '已拒收', accepted: '已接单', working: '处理中', awaiting_review: '待验收', completed: '已完成', cancelled: '已取消' };
+const pageSize = 20;
 
-export function Pipelines({ bootstrap, notify, onOpenItem, initialVersion, clearInitialVersion, revision }: { bootstrap: Bootstrap; notify: (message: string) => void; onOpenItem: (id: string) => void; initialVersion: WorkflowVersion | null; clearInitialVersion: () => void; revision: number }) {
-  const { data, error, loading, refresh } = useApi<{ items: PipelineView[] }>('/pipelines', revision);
-  const templates = useApi<{ items: WorkflowTemplate[] }>('/workflow-templates');
+export function Pipelines({ bootstrap, notify, onOpenItem, initialVersion, clearInitialVersion, revision, onManageTemplates }: { bootstrap: Bootstrap; notify: (message: string) => void; onOpenItem: (id: string) => void; initialVersion: WorkflowVersion | null; clearInitialVersion: () => void; revision: number; onManageTemplates: () => void }) {
+  const [offset, setOffset] = useState(0);
+  const requestPath = `/pipelines?view=summary&limit=${pageSize}&offset=${offset}`;
+  const { data, error, loading, refresh, settledPath } = useApi<PipelinePage>(requestPath, revision);
+  const busy = loading || settledPath !== requestPath;
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  useEffect(() => { if (initialVersion) setCreating(true); }, [initialVersion]);
   const closeCreate = () => { setCreating(false); clearInitialVersion(); };
   return <div className="page">
     <PageHeader title="流水线任务" subtitle="查看跨组步骤、当前责任与验收进度。" action={<button className="button button-primary" onClick={() => setCreating(true)}><Plus size={17} />创建流水线</button>} />
-    <ErrorBanner error={error || templates.error} onRetry={() => { refresh(); templates.refresh(); }} />
-    {loading ? <Loading label="正在读取流水线…" /> : data?.items.length ? <div className="workflow-list">{data.items.map(view => <article className="workflow-card pipeline-card" key={view.pipeline.id}>
-      <div className="workflow-card-header"><div><h2>{view.pipeline.title}</h2><p>{view.pipeline.description || '未填写目标说明'}</p><small>{view.template_version.definition.name} · v{view.template_version.version} · {bootstrap.projects.find(project => project.id === view.pipeline.project_id)?.name || view.pipeline.project_id}</small></div><span className="subtle-badge">{pipelineLabels[view.pipeline.status]}</span></div>
-      <div className="workflow-preview">{view.steps.map(step => <span key={step.id}><span className={step.state === 'completed' ? 'pipeline-step-done' : ''}>{step.definition.name}<small> {stepLabels[step.state] || step.state}</small></span></span>)}</div>
+    <ErrorBanner error={settledPath === requestPath ? error : null} onRetry={refresh} />
+    {busy ? <Loading label="正在读取流水线…" /> : data?.items.length ? <div className="workflow-list">{data.items.map(view => <article className="workflow-card pipeline-card" key={view.pipeline.id}>
+      <div className="workflow-card-header"><div><h2>{view.pipeline.title}</h2><p>{view.pipeline.description || '未填写目标说明'}</p><small>{view.template_version.name} · v{view.template_version.version} · {bootstrap.projects.find(project => project.id === view.pipeline.project_id)?.name || view.pipeline.project_id}</small></div><span className="subtle-badge">{pipelineLabels[view.pipeline.status]}</span></div>
+      <div className="workflow-preview">{view.steps.map(step => <span key={step.id}><span className={step.state === 'completed' ? 'pipeline-step-done' : ''}>{step.name}<small> {stepLabels[step.state] || step.state}</small></span></span>)}</div>
       {view.pipeline.blocked_reason && <div className="warning-note">{view.pipeline.blocked_reason}</div>}
       <div className="workflow-actions"><button className="button button-small" onClick={() => setSelected(view.pipeline.id)}>查看详情</button></div>
     </article>)}</div> : !error && <EmptyState title="还没有流水线任务" text="选择已发布的模板，为每个角色绑定团队和验收人。" action={<button className="button" onClick={() => setCreating(true)}><FilePlus2 size={16} />创建流水线</button>} />}
-    <button className="text-button workflow-refresh" onClick={() => { refresh(); templates.refresh(); }}><RefreshCw size={14} />刷新流水线</button>
-    {creating && <CreatePipeline bootstrap={bootstrap} templates={templates.data?.items || []} initialVersion={initialVersion} loading={templates.loading} onClose={closeCreate} onCreated={view => { closeCreate(); refresh(); setSelected(view.pipeline.id); notify('流水线草稿已创建，请核对后启动。'); }} />}
+    {data && !busy && data.total > 0 && <footer className="table-footer">
+      <span>显示 {data.offset + 1}–{data.offset + data.items.length} 项，共 {data.total} 项</span>
+      {data.total > data.limit && <nav className="pagination" aria-label="流水线分页">
+        <button className="button button-small" disabled={data.offset === 0} onClick={() => setOffset(Math.max(0, data.offset - data.limit))}>上一页</button>
+        <button className="button button-small" disabled={data.offset + data.limit >= data.total} onClick={() => setOffset(data.offset + data.limit)}>下一页</button>
+      </nav>}
+    </footer>}
+    <button className="text-button workflow-refresh" onClick={refresh}><RefreshCw size={14} />刷新流水线</button>
+    {(creating || initialVersion) && <CreatePipeline bootstrap={bootstrap} initialVersion={initialVersion} onClose={closeCreate} onManageTemplates={() => { closeCreate(); onManageTemplates(); }} onCreated={view => { closeCreate(); setOffset(0); refresh(); setSelected(view.pipeline.id); notify('流水线草稿已创建，请核对后启动。'); }} />}
     {selected && <PipelineDetail key={selected} id={selected} bootstrap={bootstrap} onClose={() => setSelected(null)} onOpenItem={id => { setSelected(null); onOpenItem(id); }} onChanged={refresh} notify={notify} />}
   </div>;
 }
 
-function CreatePipeline({ bootstrap, templates, initialVersion, loading, onClose, onCreated }: { bootstrap: Bootstrap; templates: WorkflowTemplate[]; initialVersion: WorkflowVersion | null; loading: boolean; onClose: () => void; onCreated: (value: PipelineView) => void }) {
-  const versions = templates.flatMap(template => template.versions);
-  const [versionId, setVersionId] = useState(initialVersion?.id || versions[0]?.id || '');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [project, setProject] = useState(bootstrap.projects[0]?.id || '');
-  const [priority, setPriority] = useState('normal');
-  const [due, setDue] = useState('');
-  const [bindings, setBindings] = useState<Record<string, string>>({});
-  const [assignees, setAssignees] = useState<Record<string, string>>({});
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  const version = versions.find(entry => entry.id === versionId);
-  async function submit(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError(null);
-    try {
-      const chosenAssignees = Object.fromEntries(Object.entries(assignees).filter(([, value]) => value));
-      onCreated(await write<PipelineView>('/pipelines', { title: title.trim(), description: description.trim(), project_id: project,
-        template_version_id: versionId, role_bindings: bindings, assignees: chosenAssignees, priority,
-        due_at: due ? new Date(`${due}T18:00:00`).toISOString() : null }));
-    } catch (reason) { setError(reason); } finally { setBusy(false); }
-  }
-  return <Dialog title="创建流水线任务" subtitle="绑定模板版本、承接团队和验收人；创建后需要明确启动。" onClose={onClose} wide><form className="modal-form" onSubmit={submit}>
-    <ErrorBanner error={error} />
-    {loading ? <Loading label="正在读取模板…" /> : !versions.length ? <div className="info-note">尚无已发布模板。请先到“流水线模板”创建并发布。</div> : <>
-      <Field label="任务名称" required><input required value={title} onChange={event => setTitle(event.target.value)} placeholder="例如：接口版本兼容改造" /></Field>
-      <div className="form-grid"><Field label="模板版本" required><select value={versionId} required onChange={event => { setVersionId(event.target.value); setBindings({}); setAssignees({}); }}>{versions.map(entry => <option key={entry.id} value={entry.id}>{entry.definition.name} · v{entry.version}</option>)}</select></Field><Field label="协作项目" required><select value={project} required onChange={event => setProject(event.target.value)}>{bootstrap.projects.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></Field></div>
-      <Field label="目标与背景"><textarea rows={3} value={description} onChange={event => setDescription(event.target.value)} /></Field>
-      <div className="form-grid"><Field label="优先级"><select value={priority} onChange={event => setPriority(event.target.value)}><option value="normal">普通</option><option value="high">较高</option><option value="urgent">紧急</option></select></Field><Field label="约定交付日期"><input type="date" value={due} onChange={event => setDue(event.target.value)} /></Field></div>
-      <div className="section-title workflow-section-title"><h3>绑定流程角色</h3></div><p className="field-hint">接收团队确认接单前，责任仍在发起团队。</p>
-      <div className="form-grid">{version?.definition.roles.map(role => <Field key={role.key} label={`${role.label}（${role.kind === 'team' ? '团队' : '验收人'}）`} required><select required value={bindings[role.key] || ''} onChange={event => { setBindings(current => ({ ...current, [role.key]: event.target.value })); setAssignees({}); }}><option value="">请选择</option>{role.kind === 'team' ? bootstrap.teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>) : bootstrap.users.map(user => <option key={user.id} value={user.id}>{user.name} · {bootstrap.teams.find(team => team.id === user.team_id)?.name}</option>)}</select></Field>)}</div>
-      <div className="section-title workflow-section-title"><h3>步骤预览与可选处理人</h3></div>
-      {version?.definition.steps.map((step, index) => <div className="pipeline-create-step" key={step.key}><div><strong>{index + 1}. {step.name}</strong><small>材料：{step.required_artifact_kinds.join('、')} · 验收：{step.acceptance_spec.join('；')}</small></div><Field label={`${step.name}处理人（可选）`}><select value={assignees[step.key] || ''} onChange={event => setAssignees(current => ({ ...current, [step.key]: event.target.value }))}><option value="">接单时指定</option>{bootstrap.users.filter(user => user.team_id === bindings[step.team_role] && user.id !== bindings[step.reviewer_role]).map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></Field></div>)}
-    </>}
-    <footer className="modal-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>取消</button><button className="button button-primary" disabled={busy || !version || !project}>{busy ? '正在创建…' : '创建流水线'}</button></footer>
-  </form></Dialog>;
-}
 
 function PipelineDetail({ id, bootstrap, onClose, onOpenItem, onChanged, notify }: { id: string; bootstrap: Bootstrap; onClose: () => void; onOpenItem: (id: string) => void; onChanged: () => void; notify: (message: string) => void }) {
   const { data, error, loading, refresh, setData } = useApi<PipelineView>(`/pipelines/${id}`);
@@ -106,8 +79,9 @@ function RollbackStep({ pipeline, step, onClose, onSaved }: { pipeline: Pipeline
 }
 
 function ReassignStep({ pipeline, step, bootstrap, onClose, onSaved }: { pipeline: PipelineView; step: PipelineStepView; bootstrap: Bootstrap; onClose: () => void; onSaved: (value: PipelineView) => void }) {
-  const [team, setTeam] = useState(bootstrap.teams.find(entry => entry.id !== step.target_team_id)?.id || '');
+  const internal = bootstrap.projects.find(project => project.id === pipeline.pipeline.project_id)?.scope === 'internal';
+  const [team, setTeam] = useState(internal ? pipeline.pipeline.requesting_team_id : bootstrap.teams.find(entry => entry.id !== step.target_team_id)?.id || '');
   const [reason, setReason] = useState(''); const [error, setError] = useState<unknown>(null); const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent) { event.preventDefault(); setBusy(true); setError(null); try { onSaved(await write<PipelineView>(`/pipelines/${pipeline.pipeline.id}/steps/${step.step_key}/reassign`, { expected_version: pipeline.pipeline.version, target_team_id: team, reason: reason.trim() })); } catch (cause) { setError(cause); } finally { setBusy(false); } }
-  return <Dialog title="重新指派团队" subtitle={step.definition.name} onClose={onClose}><form className="modal-form" onSubmit={submit}><ErrorBanner error={error} /><Field label="接收团队" required><select required value={team} onChange={event => setTeam(event.target.value)}>{bootstrap.teams.map(entry => <option value={entry.id} key={entry.id}>{entry.name}</option>)}</select></Field><Field label="调整原因" required><textarea required rows={3} value={reason} onChange={event => setReason(event.target.value)} /></Field><footer className="modal-actions"><button type="button" className="button" onClick={onClose}>取消</button><button className="button button-primary" disabled={busy}>发起接单请求</button></footer></form></Dialog>;
+  return <Dialog title="重新指派团队" subtitle={step.definition.name} onClose={onClose}><form className="modal-form" onSubmit={submit}><ErrorBanner error={error} /><Field label="接收团队" required hint={internal ? '组内协作固定为发起人的团队。' : undefined}><select required disabled={internal} value={team} onChange={event => setTeam(event.target.value)}>{bootstrap.teams.map(entry => <option value={entry.id} key={entry.id}>{entry.name}</option>)}</select></Field><Field label="调整原因" required><textarea required rows={3} value={reason} onChange={event => setReason(event.target.value)} /></Field><footer className="modal-actions"><button type="button" className="button" onClick={onClose}>取消</button><button className="button button-primary" disabled={busy}>发起接单请求</button></footer></form></Dialog>;
 }

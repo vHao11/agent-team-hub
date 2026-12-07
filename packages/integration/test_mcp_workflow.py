@@ -399,3 +399,75 @@ def test_cross_language_adapters_with_real_hub_and_cross_team_pipeline(live_hub,
                     assert len(board_cards()) == 2 and all('hub' not in card for card in board_cards())
 
     asyncio.run(exercise())
+
+
+def test_cli_automation_reconciles_an_old_run_after_spec_change(live_hub, tmp_path):
+    node = shutil.which('node')
+    assert node, 'Node is required for the CLI integration test'
+    executor_path = tmp_path / 'executor.json'
+    config_path = tmp_path / 'adapters.json'
+    config_path.write_text(json.dumps({'schema_version': 1, 'adapters': [
+        {'name': 'portable-executor', 'kind': 'executor', 'command': sys.executable,
+         'args': [str(ROOT / 'tests/fixtures/stdio-executor.py'), str(executor_path), 'portable-executor', 'normal']},
+    ]}), encoding='utf-8')
+    env = {key: value for key, value in os.environ.items() if not key.startswith('TEAMHUB_')}
+    env.update(TEAMHUB_URL=live_hub, TEAMHUB_TOKEN='demo-chen', TEAMHUB_STATE_DIR=str(tmp_path / 'bridge'))
+
+    def automation(*args, expected_exit=0):
+        result = subprocess.run([node, str(ROOT / 'packages/cli/bin/teamhub.mjs'), 'automation', *args,
+                                 '--adapter-config', str(config_path), '--instance', 'test-device'],
+                                cwd=ROOT, env=env, capture_output=True, text=True, encoding='utf-8', timeout=30)
+        assert result.returncode == expected_exit, result.stderr or result.stdout
+        return json.loads(result.stdout)
+
+    with httpx.Client(base_url=f'{live_hub}/api/v1/', headers={'Authorization': 'Bearer demo-lin'}, trust_env=False) as hub:
+        def post(path, operation_id, **data):
+            return hub.post(path, json={'operation_id': operation_id, **data}).raise_for_status().json()
+
+        definition = {
+            'roles': [{'key': 'dev', 'label': '开发组', 'kind': 'team'},
+                      {'key': 'reviewer', 'label': '验收人', 'kind': 'reviewer'}],
+            'steps': [{'key': 'develop', 'name': '开发', 'team_role': 'dev', 'reviewer_role': 'reviewer',
+                       'acceptance_spec': ['初始要求'], 'required_artifact_kinds': ['document'], 'capabilities': []}],
+        }
+        draft = post('workflow-templates', 'automation-template', name='换轮次测试', definition=definition)
+        version = post(f"workflow-templates/{draft['id']}/publish", 'automation-publish',
+                       expected_revision=draft['draft_revision'])
+        view = post('pipelines', 'automation-pipeline', title='换轮次测试', project_id='proj-interface',
+                    template_version_id=version['id'], role_bindings={'dev': 'team-clearing', 'reviewer': 'u-lin'},
+                    assignees={'develop': 'u-chen'})
+        pipeline_id = view['pipeline']['id']
+        view = post(f'pipelines/{pipeline_id}/start', 'automation-start', expected_version=view['pipeline']['version'])
+        item_path = f"work-items/{view['steps'][0]['item']['id']}"
+        automation('enable', pipeline_id, '--adapter', 'portable-executor', '--workspace-ref', str(tmp_path), '--auto-accept')
+        assert automation('tick')[0]['steps'][0]['action'] == 'started'
+        detail = hub.get(item_path).raise_for_status().json()
+        old_run = detail['runs'][0]
+        old_attempt = detail['pipeline_context']
+        post(item_path + '/spec', 'automation-spec', expected_version=detail['item']['version'],
+             pipeline_attempt_id=old_attempt['attempt_id'], pipeline_generation=old_attempt['generation'],
+             acceptance_spec=['新一轮要求'], reason='工作范围变化')
+        new_attempt = hub.get(item_path).raise_for_status().json()['pipeline_context']['attempt_id']
+        assert new_attempt != old_attempt['attempt_id']
+
+        host = json.loads(executor_path.read_text(encoding='utf-8'))
+        host_run = host['runs'][old_run['dispatch_id']]
+        host_run['status'] = 'unknown'
+        executor_path.write_text(json.dumps(host), encoding='utf-8')
+        actions = automation('tick', expected_exit=1)[0]['steps']
+        assert hub.get(f"runs/{old_run['id']}").raise_for_status().json()['status'] == 'unknown'
+        assert any(action.get('run_id') == old_run['id'] and action.get('error') == 'ACTIVE_RUN_EXISTS' for action in actions)
+        assert len(hub.get(item_path).raise_for_status().json()['runs']) == 1
+
+        host_run['status'] = 'succeeded'
+        executor_path.write_text(json.dumps(host), encoding='utf-8')
+        actions = automation('tick')[0]['steps']
+        assert [action['action'] for action in actions] == ['reconciled', 'started']
+        automation('tick')
+        runs = hub.get(item_path).raise_for_status().json()['runs']
+        assert len(runs) == 2
+        previous = next(run for run in runs if run['id'] == old_run['id'])
+        current = next(run for run in runs if run['id'] != old_run['id'])
+        assert previous['status'] == 'succeeded' and previous['pipeline_attempt_id'] == old_attempt['attempt_id']
+        assert current['pipeline_attempt_id'] == new_attempt and current['input_snapshot']['acceptance_spec'] == ['新一轮要求']
+        assert json.loads(executor_path.read_text(encoding='utf-8'))['starts'] == 2

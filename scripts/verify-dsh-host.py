@@ -23,7 +23,9 @@ from pathlib import Path
 import httpx
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SUPPORTED = ('0.2.2-rc.1', '0.2.2-rc.2')
+PLUGIN_MANIFEST = PROJECT_ROOT / 'packages/dsh-plugin/package.json'
+SUPPORTED = tuple(part.strip() for part in
+                  json.loads(PLUGIN_MANIFEST.read_text(encoding='utf-8'))['engines']['dsh'].split('||'))
 
 
 def free_port() -> int:
@@ -50,7 +52,7 @@ def main() -> int:
     parser.add_argument('--runtime-dir', type=Path, help='Reuse an independently installed test runtime containing node_modules; no host upgrade is performed.')
     parser.add_argument('--package', type=Path, help='Verify this specific built bundle instead of packages/dsh-plugin/dist.')
     arguments = parser.parse_args()
-    manifest = json.loads((PROJECT_ROOT / 'packages/dsh-plugin/package.json').read_text())
+    manifest = json.loads(PLUGIN_MANIFEST.read_text(encoding='utf-8'))
     tarball = arguments.package.resolve() if arguments.package else PROJECT_ROOT / 'packages/dsh-plugin/dist' / f'dsh-team-hub-{manifest["version"]}.tgz'
     if not tarball.is_file():
         raise RuntimeError('Plugin tarball is missing. Run npm pack --pack-destination dist in packages/dsh-plugin first.')
@@ -124,7 +126,7 @@ def main() -> int:
                     else:
                         raise RuntimeError('The isolated Hub did not become healthy.')
                 probe = run([node, str(PROJECT_ROOT / 'scripts/dsh-host-probe.mjs')],
-                            environment=environment, directory=directory, timeout=60)
+                            environment=environment, directory=directory)
                 summary_line = next((line for line in probe.stdout.splitlines() if line.startswith('TEAMHUB_HOST_SMOKE=')), None)
                 if not summary_line:
                     raise RuntimeError('The host probe returned no verification summary.')

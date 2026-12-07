@@ -6,7 +6,7 @@
 cd packages/dsh-web-panel
 New-Item -ItemType Directory -Force dist
 npm pack --pack-destination dist
-dsh plugin --profile web add ./dist/dsh-team-hub-web-0.1.0.tgz
+dsh plugin --profile web add ./dist/dsh-team-hub-web-0.1.1.tgz
 ```
 
 重启对应的 DSH profile，并确保 Hub 服务已启动。首次使用正式工作空间时，在嵌入页面的连接设置中输入个人 Hub 令牌；页面遵循 Hub 自身的身份和权限，不会自动传送 DSH 插件保存的令牌。
@@ -24,4 +24,4 @@ powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-ds
 
 ## 验证范围
 
-`npm test` 覆盖地址校验、DSH 请求鉴权、断线状态和槽位注册。在 Windows 的临时 DSH 0.2.2-rc.1 profile 中，已验证演示工作空间和独立正式测试工作空间的页面打开、令牌登录、页面导航、窄屏、离线提示与重试；没有使用正式数据或模型。安装器另在临时 profile 中验证了同步失败不写入、安装失败回滚、保留既有工具插件和重复安装。正式 profile 仍应在安装后单独验证。
+`npm test` 覆盖地址校验、DSH 请求鉴权、断线状态和槽位注册。在 Windows 的临时 DSH 0.2.2-rc.1 profile 中，已验证演示工作空间和独立正式测试工作空间的页面打开、令牌登录、页面导航、窄屏、离线提示与重试；没有使用正式数据或模型。2026-12-07 另在临时 DSH 0.2.2-rc.5 profile 中复验安装、配置合成、演示工作空间浏览器流程（桌面、移动、侧栏入口、iframe 导航、离线重试，0 个浏览器错误）、状态路由鉴权和客户端启动图注册；rc.5 上未复验独立正式身份的令牌登录。安装器另在临时 profile 中验证了同步失败不写入、安装失败回滚、保留既有工具插件和重复安装。正式 profile 仍应在安装后单独验证。

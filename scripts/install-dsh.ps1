@@ -6,14 +6,71 @@ param(
     [int]$Port = 8765,
     [string]$Python = 'python',
     [string]$Token = '',
-    [switch]$Demo
+    [switch]$Demo,
+    [switch]$CheckPackage
 )
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $LineBreak = [Environment]::NewLine
+
+function Assert-ReleaseChecksum([string]$Path, [string]$Expected, [string]$Entry) {
+    if ($Expected -and (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        $Hasher = [System.Security.Cryptography.SHA256]::Create()
+        $Stream = [System.IO.File]::OpenRead($Path)
+        try {
+            $Actual = [BitConverter]::ToString($Hasher.ComputeHash($Stream)).Replace('-', '')
+            if ($Actual -eq $Expected) { return }
+        } finally {
+            $Stream.Dispose()
+            $Hasher.Dispose()
+        }
+    }
+    throw "Release checksum verification failed for $Entry. Extract the Windows DSH release ZIP again."
+}
+
 Push-Location $ProjectRoot
 $PreviousInstallToken = $env:TEAMHUB_INSTALL_TOKEN
 try {
+    $PluginManifest = Get-Content -LiteralPath 'packages/dsh-plugin/package.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+    $TarballEntry = "packages/dsh-plugin/dist/dsh-team-hub-$($PluginManifest.version).tgz"
+    $Tarball = Join-Path $ProjectRoot $TarballEntry
+    if (-not (Test-Path -LiteralPath $Tarball -PathType Leaf)) {
+        throw 'Plugin tarball is missing. Use the Windows DSH release ZIP, or run npm pack --pack-destination dist in packages/dsh-plugin.'
+    }
+    if (-not (Test-Path -LiteralPath 'web/dist/index.html' -PathType Leaf)) {
+        throw 'Prebuilt web assets are missing. Build web first or use the Windows DSH release ZIP.'
+    }
+    $ReleaseVerified = $false
+    if (Test-Path -LiteralPath 'RELEASE.json' -PathType Leaf) {
+        $Release = Get-Content -LiteralPath 'RELEASE.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($Release.dsh_plugin) {
+            if ($Release.dsh_plugin.name -cne $PluginManifest.name -or $Release.dsh_plugin.version -cne $PluginManifest.version -or
+                $Release.dsh_plugin.path -cne $TarballEntry) {
+                throw 'The DSH plugin release manifest does not match the package metadata.'
+            }
+            Assert-ReleaseChecksum $Tarball $Release.sha256.$TarballEntry $TarballEntry
+            if (-not $Release.sha256.'web/dist/index.html') { throw 'The release manifest is missing the Web entry checksum.' }
+            $WebPrefix = [IO.Path]::GetFullPath((Join-Path $ProjectRoot 'web/dist')) + [IO.Path]::DirectorySeparatorChar
+            foreach ($Asset in $Release.sha256.PSObject.Properties) {
+                if (-not $Asset.Name.StartsWith('web/dist/', [StringComparison]::Ordinal)) { continue }
+                $AssetPath = [IO.Path]::GetFullPath((Join-Path $ProjectRoot $Asset.Name))
+                if (-not $AssetPath.StartsWith($WebPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+                    throw 'Invalid Web entry path in the release manifest.'
+                }
+                Assert-ReleaseChecksum $AssetPath $Asset.Value $Asset.Name
+            }
+            $ReleaseVerified = $true
+        }
+    }
+    if ($CheckPackage) {
+        [ordered]@{
+            plugin_version = $PluginManifest.version
+            tarball = $Tarball
+            release_verified = $ReleaseVerified
+        } | ConvertTo-Json -Compress
+        return
+    }
+
     if ($DshProfile -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { throw 'Invalid profile name.' }
     if (-not $DshPath) {
         $ResolvedDsh = Get-Command dsh.cmd -ErrorAction SilentlyContinue
@@ -35,7 +92,6 @@ try {
     $DshVersionMatch = [regex]::Match(($DshVersionOutput -join $LineBreak), '(?m)^\s*v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\s*$')
     if (-not $DshVersionMatch.Success) { throw 'Could not determine the selected DSH version.' }
     $DshVersion = $DshVersionMatch.Groups[1].Value
-    $PluginManifest = Get-Content packages/dsh-plugin/package.json -Raw | ConvertFrom-Json
     $SupportedVersions = @($PluginManifest.engines.dsh -split '\s*\|\|\s*')
     if ($SupportedVersions -notcontains $DshVersion) {
         throw "Plugin requires DSH $($PluginManifest.engines.dsh); selected DSH is $DshVersion. This installer will not upgrade DSH."
@@ -47,9 +103,6 @@ try {
     if (-not (Get-Command pnpm.cmd -ErrorAction SilentlyContinue)) {
         throw 'DSH plugin management requires pnpm on PATH. Install pnpm for this existing DSH environment, then rerun.'
     }
-    $Tarball = Join-Path $ProjectRoot "packages\dsh-plugin\dist\dsh-team-hub-$($PluginManifest.version).tgz"
-    if (-not (Test-Path -LiteralPath $Tarball)) { throw 'Plugin tarball is missing. Use the complete release ZIP, or run npm pack in packages/dsh-plugin.' }
-    if (-not (Test-Path 'web\dist\index.html')) { throw 'Prebuilt web assets are missing. Build web first or use the complete release ZIP.' }
     if (-not $DataDir) { $DataDir = if ($Demo) { '.teamhub-demo' } else { '.teamhub' } }
     if (-not [IO.Path]::IsPathRooted($DataDir)) { $DataDir = Join-Path $ProjectRoot $DataDir }
     $DataDir = [IO.Path]::GetFullPath($DataDir)
@@ -93,7 +146,7 @@ try {
         dsh_path = $DshPath; dsh_version = $DshVersion; profile = $DshProfile
         dsh_home = $DshHome; node_version = $NodeVersion; plugin_version = $PluginManifest.version
         hub_url = $Prepared.url; hub_data = $DataDir; service = $Service.service
-        package_installed = $true; config_verified = $true
+        release_verified = $ReleaseVerified; package_installed = $true; config_verified = $true
         runtime_tool_verified = $false; restart_existing_profile_required = $true
     }
     $ReportPath = Join-Path $DataDir 'install-report.json'

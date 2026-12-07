@@ -12,13 +12,33 @@
 
 模板发布后，发布版本及其定义不可修改。复制最新版本为新草稿并重新发布，不会改变已经创建的流程。步骤处理人与验收人必须为不同账号；当前权限模型无法证明具名账号的操作一定是由人发出，MCP 客户端应自行安排人工确认。
 
+编辑步骤时可选择“跟随承接团队工具集”或“指定固定版本”，后者可逐项选择已发布的工具与版本。固定列表为空表示不使用团队工具集；跟随团队时，在步骤激活时固定当时的团队工具集。发布后新增的工具版本不会改变模板已固定的版本。
+
 流程发起人、发起组负责人或管理员可在流程详情中选择目标步骤并填写原因执行回退。目标和所有依赖它的后续步骤重新开始，互不依赖的分支保留结果；历史事项、交付和轮次仍可查看，旧看板卡片标为失效。受影响步骤有运行中、取消未确认或状态未知的 Run 时必须先核实并结束，不能强行覆盖；已完成的流程也可以回退。
 
 模板步骤的 `depends_on` 是前置步骤 key 的数组：`[]` 表示无依赖；有多个 key 时表示全部验收通过后激活。为兼容旧模板，省略字段或使用 `null` 时沿用旧串行规则（首步骤无依赖，其余依赖前一个步骤）。校验拒绝不存在的 key、重复依赖、自依赖和环。
 
+## 跨组联调演示
+
+在仓库根目录启动[演示服务](../README.md#五分钟启动)，然后另开终端运行：
+
+```bash
+node examples/cross-team-rework.mjs
+```
+
+「跨组联调：清算日志回归」是演示空间内已发布的流水线模板。每次运行会新建一条流程。林澈发起，清算组陈悦执行，质量保障组许安验收。脚本通过各自的演示身份调用实际 HTTP 接口，本机执行器使用固定版本的 `clearing/log-summary@0.1.0` 处理包内日志，无需模型密钥。
+
+1. 清算组上传第一份 `regression-report.json`。QA 下载并核验这份报告，看到一次重连告警，要求补充日志行号和级别。
+2. 第二轮执行器从 Hub 的固定输入读取审核意见，根据样例日志生成补证，指出第 3 行为 `WARN / reconnect`。清算组以相同文件名上传新附件。
+3. QA 打开第二份报告，核对本轮 Run、来源审核和补证后通过验收。流程完成后，脚本再次用 QA 身份读取两次交付，分别校验附件 SHA-256。
+
+命令输出流程标题、事项编号、两轮 Run 和交付 ID，以及 QA 下载的两个报告路径。切换到许安的演示身份，在「流水线」里按输出的标题查看流程，打开事项的「交付与验收」，即可分别预览两份 JSON 并查看各自的审核记录。可用 `--url` 指定演示服务地址、`--python` 指定解释器、`--output` 选择报告保存目录。
+
 ## HTTP 和 MCP
 
 HTTP 基础路径为 `/api/v1`，交互文档为服务的 `/docs`。创建与修改操作需要 Bearer 身份、唯一 `operation_id`；带乐观并发控制的操作还需要当前的 `expected_version` 或模板 `expected_revision`。网络重试同一操作复用原 `operation_id`；业务内容变化则使用新编号。
+
+列表页可用 `GET /pipelines?view=summary&limit=20&offset=0` 读取流程概要、固定模板版本和各步骤的名称与状态。结果包含 `total`，按更新时间和 ID 倒序分页。默认的 `GET /pipelines` 和 `GET /pipelines/{id}` 提供完整流程视图及历史轮次。
 
 一个可发布的两步模板定义示例：
 
@@ -61,6 +81,8 @@ HTTP 基础路径为 `/api/v1`，交互文档为服务的 `/docs`。创建与修
 
 数值必须使用读取结果中的 `generation`。事项写入还需携带事项当前 `expected_version`；交付还需当前 `spec_revision`。刷新后再处理冲突，不要沿用被退回的轮次或其它流程代次。新的交付仅能引用本轮 Run；每个步骤的能力版本取模板显式固定版本，否则在步骤激活时固定承接团队工具集。步骤接收前重新指派时，未显式固定的能力版本按新团队重新固定。上传的新附件记录 SHA-256；外部链接由相应外部系统管理。
 
+具名验收人要求修改时，Hub 把 `review_feedback` 固定到新轮次的 `input_snapshot`。执行器启动时收到同一条意见，其中 `reason` 是退回原文，`review_id`、`delivery_id`、`reviewer_id` 分别指向原审核、被退回的交付和验收人，`source_attempt_id` 指向被退回的流水线轮次。首次执行时该字段省略。连续退回时每轮保留各自的审核意见，变更验收条件后按新范围生成输入。普通事项的返工 Run 也可读取相应审核意见，其反馈没有流水线轮次 ID。
+
 MCP 提供 `workflow_template_*`、`pipeline_list/get/create/control/reassign/rollback` 和 `pipeline_step_command/submit/review/run_register/bind_session`。这些工具调用同一套 HTTP 规则。DSH 原生工具也可查询、回退和关联流水线。
 
 ## 关联 DSH 待办看板
@@ -86,16 +108,16 @@ MCP 提供 `workflow_template_*`、`pipeline_list/get/create/control/reassign/ro
 
 DSH 中先配置并探测执行器，再调用 `teamhub_pipeline_automation`，以 `action: "enable"`、`pipeline_id`、`adapter`、`workspace_ref` 启用当前成员的该流程。`auto_accept: true` 只接收模板任务中明确指定给当前成员的步骤；该成员已接收的当前轮次可自动启动并对账。`action: "disable"` 停止后续自动派发，`status` 查看状态，`tick` 立即执行一次对账。插件正常运行时会按配置间隔检查。
 
-其他宿主可使用 CLI `automation enable <流程ID> --adapter <名称> --workspace-ref <工作区> --adapter-config <本机配置> [--auto-accept]`，再运行 `automation run --adapter-config <本机配置>`；`tick` 单次执行，`disable <流程ID>` 关闭。启用记录只保存在本机并按 Hub、成员和流程隔离。已存在当前轮次 Run（包括失败或未知）不会自动重派；Run 成功不会自动提交或验收。执行器启动、找回和停止能力以实际声明为准，见 [适配协议](adapter-protocol-v1.md)。
+其他宿主可使用 CLI `automation enable <流程ID> --adapter <名称> --workspace-ref <工作区> --adapter-config <本机配置> [--auto-accept]`，再运行 `automation run --adapter-config <本机配置>`；`tick` 单次执行，`disable <流程ID>` 关闭。启用记录只保存在本机并按 Hub、成员和流程隔离。已存在当前轮次 Run（包括失败或未知）不会自动重派；Run 成功不会自动提交或验收。修改验收条件产生新轮次时，本机继续核对同一事项中由当前成员和设备发起的旧运行。旧运行确认结束后才会自动派发新轮次，仍占位时会报告阻塞的 Run ID。执行器启动、找回和停止能力以实际声明为准，见 [适配协议](adapter-protocol-v1.md)。
 
 ## 老数据与升级
 
-服务启动时依次执行所需的数据库迁移，目前支持 v1 → v2；未知较新版本会拒绝启动，避免误写。升级不重建旧事项、交付、Run 或附件，旧事项不要求流水线上下文字段；v1 附件的哈希为空，不会改写其内容。实际升级前先运行：
+服务启动时依次执行所需的数据库迁移，目前支持 v1 → v2 → v3 和 v2 → v3；未知较新版本会拒绝启动，避免误写。升级不重建旧事项、交付、Run 或附件，旧事项不要求流水线上下文字段；v1 附件的哈希为空，不会改写其内容。实际升级前先运行：
 
 ```powershell
-.venv\Scripts\python.exe -m teamhub backup --data-dir .\.teamhub --output .\backups\before-pipeline-v2.zip
+.venv\Scripts\python.exe -m teamhub backup --data-dir .\.teamhub --output .\backups\before-schema-v3.zip
 ```
 
-升级和写入 v2 数据后，旧程序不支持读取 v2；需要回退时停止服务，将升级前备份解压到新目录，并用旧版本指向该目录。若升级后产生新业务数据，它们不在升级前备份里。
+升级和写入 v3 数据后，旧程序不支持读取 v3；需要回退时停止服务，将升级前备份解压到新目录，并用旧版本指向该目录。若升级后产生新业务数据，它们不在升级前备份里。
 
 0.4.0 继续使用数据库 schema 2，不需要为并行和回退重建旧数据；旧模板省略依赖字段时维持原有串行行为。升级前仍应备份并在副本上验证。

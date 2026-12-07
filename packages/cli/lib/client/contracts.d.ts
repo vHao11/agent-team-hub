@@ -19,12 +19,32 @@ export interface InstalledCapability extends PinnedCapability {
   kind:'skill'|'script'|'mcp'|'plugin'|'workflow'|'app'; slug:string; directory:string; entry:string|null;
   manifest_sha256:string; files:{path:string;sha256:string}[];
 }
+export interface SnapshotArtifact { label: string; url: string; kind?: string }
+export interface UpstreamDelivery {
+  work_item_id: string;
+  delivery_id: string;
+  spec_revision: number;
+  summary: string;
+  artifacts: SnapshotArtifact[];
+}
+export interface ReviewFeedback {
+  review_id: string;
+  delivery_id: string;
+  reviewer_id: string;
+  reason: string;
+  source_attempt_id?: string | null;
+}
 export interface InputSnapshot {
   title:string;
   description:string;
   acceptance_spec:string[];
+  input_artifacts?:SnapshotArtifact[];
   spec_revision:number;
   capability_releases:unknown[];
+  pipeline_attempt_id?:string;
+  pipeline_generation?:number;
+  upstream_deliveries?:UpstreamDelivery[];
+  review_feedback?:ReviewFeedback | null;
 }
 export interface ExecutionAdapter {
   probe(): Promise<AdapterCapabilities>;

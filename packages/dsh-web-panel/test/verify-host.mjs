@@ -35,16 +35,19 @@ const allow = new Set(['path', 'home', 'userprofile', 'systemroot', 'windir', 'c
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => allow.has(key.toLowerCase())));
 Object.assign(env, { DSH_HOME: path.join(tmp, 'dsh-home'), DSH_AGENTS_HOME: path.join(tmp, 'agents'),
   DSH_TELEMETRY_DISABLED: '1', TEAMHUB_URL: `http://127.0.0.1:${hubPort}`, PYTHONPATH: path.join(root, 'server'), PYTHONUTF8: '1' });
-env.PATH = `${path.dirname(process.execPath)}${path.delimiter}${env.PATH || env.Path || ''}`;
+env.PATH = [path.join(runtimeDir, 'node_modules/.bin'), path.dirname(process.execPath), env.PATH || env.Path || ''].join(path.delimiter);
 process.env = env;
 const dsh = path.join(runtimeDir, 'node_modules/@deepseek-ai/dsh/lib/bin.js');
 const npm = path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
 function run(args, cwd) {
   const result = spawnSync(process.execPath, args, { cwd, env, encoding: 'utf8', windowsHide: true, timeout: 180000 });
   if (result.status !== 0) throw new Error(`隔离安装失败：${String(result.stderr || result.stdout).slice(-3000)}`);
+  return result.stdout;
 }
-run([npm, 'pack', '--ignore-scripts', '--pack-destination', tmp], path.join(root, 'packages/dsh-web-panel'));
-run([dsh, 'plugin', '--profile', 'web', 'add', path.join(tmp, 'dsh-team-hub-web-0.1.0.tgz')], tmp);
+const dshVersion = run([dsh, '--version'], tmp).trim();
+const [panelPackage] = JSON.parse(run([npm, 'pack', '--json', '--ignore-scripts', '--pack-destination', tmp],
+  path.join(root, 'packages/dsh-web-panel')));
+run([dsh, 'plugin', '--profile', 'web', 'add', path.join(tmp, panelPackage.filename)], tmp);
 
 let testToken;
 if (standard) {
@@ -125,7 +128,7 @@ try {
   await page.getByText('无法连接 Hub 服务', { exact: false }).waitFor();
   await page.screenshot({ path: path.join(evidence, `dsh-team-hub-offline${suffix}.png`) });
   assert.deepEqual(errors, []);
-  console.log('TEAMHUB_WEB_PANEL=' + JSON.stringify({ result: 'passed', dsh_version: '0.2.2-rc.1', viewports: ['1440x900', '390x844'],
+  console.log('TEAMHUB_WEB_PANEL=' + JSON.stringify({ result: 'passed', dsh_version: dshVersion, viewports: ['1440x900', '390x844'],
     authenticated_status: true, sidebar_panel: true, iframe_navigation: true, standard_login: standard, offline_retry: true, browser_errors: errors.length, evidence }));
 } catch (error) {
   if (page && !page.isClosed()) {

@@ -91,8 +91,9 @@ def build_server(url: str | None = None, token: str | None = None,
     @server.tool(annotations=writes)
     async def ledger_create(operation_id: str, title: str, project_id: str, target_team_id: str,
                             acceptance_spec: list[str], description: str = "", reviewer_id: str | None = None,
-                            priority: Literal["normal", "high", "urgent"] | None = None, due_at: str | None = None) -> dict:
-        """根据用户明确请求建立跨组事项，操作 ID 在重试时保持不变。"""
+                            priority: Literal["normal", "high", "urgent"] | None = None, due_at: str | None = None,
+                            assignee_id: str | None = None, input_artifacts: list[dict[str, str]] | None = None) -> dict:
+        """建立事项；可直接指派执行人，并附共享链接或已上传材料。"""
         body = command(operation_id, title=title, project_id=project_id, target_team_id=target_team_id,
                        acceptance_spec=acceptance_spec, description=description)
         if reviewer_id:
@@ -101,6 +102,10 @@ def build_server(url: str | None = None, token: str | None = None,
             body["due_at"] = due_at
         if priority is not None:
             body["priority"] = priority
+        if assignee_id:
+            body["assignee_id"] = assignee_id
+        if input_artifacts is not None:
+            body["input_artifacts"] = input_artifacts
         return await request("POST", "/work-items", body)
 
     @server.tool(annotations=writes)
@@ -121,6 +126,15 @@ def build_server(url: str | None = None, token: str | None = None,
         """由待接收团队拒绝尚未接单的请求，必须说明原因。"""
         return await request("POST", f"/work-items/{quote(work_item_id, safe='')}/decline",
             command(operation_id, expected_version, reason=reason))
+
+    @server.tool(annotations=writes)
+    async def ledger_reassign(work_item_id: str, operation_id: str, expected_version: int,
+                              target_team_id: str, assignee_id: str | None = None) -> dict:
+        """将已退回事项重新发给团队或指定执行人。"""
+        body = command(operation_id, expected_version, target_team_id=target_team_id)
+        if assignee_id:
+            body["assignee_id"] = assignee_id
+        return await request("POST", f"/work-items/{quote(work_item_id, safe='')}/reassign", body)
 
     @server.tool(annotations=writes)
     async def ledger_cancel(work_item_id: str, operation_id: str, expected_version: int, reason: str) -> dict:

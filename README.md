@@ -1,8 +1,18 @@
 # Agent Team Hub
 
+**简体中文** | [English](README.en.md)
+
 面向 DSH 和其他 Agent Harness 的跨组协作台账与共享工具库。首版将事项责任、版本化交付、人工验收、Agent 执行记录和共享能力包放进一个可自托管的工作空间。
 
-> 当前源码版本：独立服务、CLI 与 MCP 为 0.5.0，DSH 插件为 0.5.1。支持并行流水线、跨步骤回退和显式启用的自动执行。DSH 看板与 Superagent 是可选适配器；其他宿主可通过通用协议接入。
+> 当前源码候选版本：Hub、CLI、客户端和 DSH 工具插件均为 0.6.0。支持并行流水线、跨步骤回退和显式启用的自动执行。DSH 看板与 Superagent 是可选适配器；其他宿主可通过通用协议接入。
+
+## 一眼看懂 Team Hub
+
+[![Agent Team Hub 协作总览：发起团队通过 Hub 向接收团队发起事项，经接单、处理、交付和具名验收完成协作；并行流水线在所有前置步骤通过后汇合](docs/images/readme-overview.zh-CN.svg)](docs/images/readme-overview.zh-CN.svg)
+
+从上方的**发起团队、Hub、接收团队**读起，再看下方的交付验收主线、并行流水线与共享能力。
+
+[放大查看](docs/images/readme-overview.zh-CN.svg) · [能力与接入边界图](docs/images/agent-team-hub-overview.svg) · [架构说明](docs/architecture.md)
 
 ## 现在可以做什么
 
@@ -25,9 +35,39 @@
 
 流水线操作与接口示例见 [流水线说明](docs/pipeline-workflows.md)。
 
+## 能力边界与接入方式
+
+Hub 保存跨团队协作的业务事实；成员通过不同入口访问同一服务，本机看板和执行器通过可选适配器接入。
+
+- **Hub 负责协作规则和记录**：管理事项、流水线、交付与验收，保存执行证据及共享能力版本；业务操作由成员身份和当前状态约束。
+- **执行依赖成员的实际环境**：Hub 不提供模型账户或远程执行集群。自动派发默认关闭，需为成员和流程显式启用；启动、取消和恢复等能力取决于适配器及实际宿主。取消请求不等于已经停止。
+- **能力发布不等于自动运行**：目录可发布多种能力，但安装和使用方式因类型与宿主而异；内置执行器启动前会安装并校验固定版本。OpenCode 可发现其中的 Skill，其他能力包不会因此自动注册为 MCP、插件或应用。
+- **部署面向互信团队**：数据保存在单实例 SQLite 和附件目录中，成员使用令牌访问；当前不提供 SSO 或细粒度项目可见性。不同宿主及版本需要分别验证，详见[通用接入协议](docs/adapter-protocol-v1.md)和[宿主验证记录](docs/harness-host-verification.md)。
+
+## 典型协作流程
+
+例如，A、B 两个步骤没有前置依赖，可以并行；C 依赖 A、B 的交付均通过验收后才激活。
+
+普通协作事项不需要流水线模板，也遵循接单、处理、交付、验收的闭环。处理中可以人工完成，也可以显式启动 Agent；**Run 成功只是执行证据，不会自动提交交付或通过验收**。流水线步骤的处理人和验收人必须使用不同账号，通过 MCP 验收时仍需在宿主侧安排人工确认。
+
+管理员可在“连接设置 → 协作项目”新建项目并选择“自由协作”或“组内协作”。组内项目的普通事项和新流水线只能指派给发起人的团队；自由协作可选择任意团队。修改类型不会重写历史事项或已创建流水线的角色绑定，但会约束后续重新指派和转交。
+
+发起事项时可以选择接收团队中的执行人；指定后该事项会出现在对方的“我的工作”，由其接收或填写原因退回。接收前责任仍在发起团队；未指定执行人时仍由接收团队接单并分配。退回后发起方可以重新指派。创建时可上传附件、粘贴截图或添加 HTTP(S) 链接，原材料在事项详情中可供参与者查看；每个附件最大 20 MiB。
+
+验收退回会产生新的步骤轮次；需要重新安排时也可以拒收后重新指派，或跨步骤回退并重做受影响的后续步骤。流程还支持暂停、恢复和取消，详见[流水线说明](docs/pipeline-workflows.md)。
+
+模板编辑器可以为每个步骤选择跟随承接团队工具集，或固定共享工具的具体版本；选择固定版本但未添加工具表示该步骤不使用团队工具集。
+
 ## 五分钟启动
 
-需要 Python 3.11+；从源代码构建界面及使用 CLI 需要 Node.js 22+。DSH 插件要求 Node.js 24.9+，当前版本已在 DSH 0.2.2-rc.1 隔离环境验证，rc.2 的当前版本仍需复验。源码交付包含预构建界面时，启动服务可跳过 Node 构建。
+需要 Python 3.11+。从源代码构建界面及使用 CLI 需要 Node.js 22+。DSH 插件要求 Node.js 24.9+，支持 `0.2.2-rc.1` 至 `0.2.2-rc.5`。当前工具插件已在 Windows 的 rc.1、rc.3 和 rc.5 隔离环境中验证。源码交付包含预构建界面时，启动服务可跳过 Node 构建。
+
+先获取源码并进入项目目录：
+
+```bash
+git clone https://github.com/vHao11/agent-team-hub.git
+cd agent-team-hub
+```
 
 ### 使用其他 Agent Harness
 
@@ -44,7 +84,7 @@ $env:TEAMHUB_TOKEN = "<当前成员令牌>"
 
 ### 安装到现有 DSH（Windows）
 
-在解压后的项目根目录运行，DshPath 换为本机当前使用的 DSH 启动器：
+解压 `agent-team-hub-<版本>-windows-dsh.zip` 后，在项目根目录运行，DshPath 换为本机当前使用的 DSH 启动器：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\install-dsh.ps1 -DshPath "C:\path\to\dsh.cmd" -Profile web
@@ -62,6 +102,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo
 ```
 
 访问 **http://127.0.0.1:8765**。演示空间包含交易、清算、质量保障三个团队、六个协作事项和三个示例能力。顶部会持续标记演示模式，可以在连接设置里切换演示身份走完整个流程。
+
+演示服务启动后，在仓库根目录另开终端运行以下命令。清算组的本地示例执行器会生成报告，QA 演示账号会打开附件并退回，再打开补齐证据的第二轮报告并验收。整条流程使用样例日志，无需模型密钥。
+
+```bash
+node examples/cross-team-rework.mjs
+```
+
+命令输出事项编号和两轮报告路径。在 Web 中切换为「许安」，按该编号打开事项的「交付与验收」即可对照两次报告和退回原文。[演示说明](docs/pipeline-workflows.md#跨组联调演示)
 
 创建独立的正式空间：
 
@@ -119,7 +167,7 @@ python -m teamhub.mcp_server
 
 HTTP API 交互文档：**http://127.0.0.1:8765/docs**。所有业务读取和写入都使用 Bearer 身份令牌；健康检查和显式演示身份入口除外。动态事项操作的请求结构见 [实现契约](docs/implementation-contract.md)。
 
-已有 `distributions/agent_team_hub-0.1.0-py3-none-any.whl` 是流水线实施前的历史构建，不包含当前源码新增功能。使用本次功能请从源码安装；需要 wheel 时应先重新构建并验证安装产物，再用于新的发行包。
+旧 `distributions/` 和 `dist/` 中的历史构建不代表当前源码。发行候选需从当前源码重新构建并验证；源码包的 `RELEASE.json` 记录提交和工作区是否有未提交改动。
 
 ## 业务规则
 
@@ -143,7 +191,7 @@ python -m teamhub backup --data-dir .teamhub --output backups/teamhub-2026-11-12
 
 备份使用 SQLite 在线快照，并复制该快照引用的不可变附件。恢复时停止服务，将备份解压到一个新目录，然后通过 `--data-dir` 启动。备份包含身份和操作回执，应与原数据目录同等保管。
 
-启动当前源码会在事务中把数据库结构从 v1 升级到 v2。升级前请用上述命令保存独立备份；如需回退到旧程序，请停止服务并恢复升级前备份到新目录。旧事项保留原有行为，旧附件不会补算哈希。
+启动当前源码会在事务中将数据库结构从 v1 或 v2 升级到 v3。旧项目默认为自由协作，旧事项的原材料为空；旧附件不会补算哈希。升级前请用上述命令保存独立备份；如需回退到旧程序，请停止服务并恢复升级前备份到新目录。
 
 成员身份表保存令牌摘要；创建成员的幂等回执会保留首次分发结果。普通 bootstrap、列表、事件不返回令牌。尚未实现 SSO、细粒度项目可见性和成员令牌轮换；此版定位为一个互信团队工作空间。
 
@@ -168,12 +216,18 @@ python -m pytest
 cd web
 npm ci
 npm run build
+npx playwright install chromium
+npm run test:ui:workflows
+npm run test:ui:items
+npm run test:ui:catalog
 ```
+
+浏览器测试使用独立演示数据库；默认使用 Playwright 安装的 Chromium。可用 `TEAMHUB_TEST_PYTHON` 指定项目 Python，或用 `TEAMHUB_CHROME` 指定已有 Chrome。Linux 首次安装浏览器依赖可使用 `npx playwright install --with-deps chromium`。
 
 接入层测试命令见 `packages/INTEGRATION.md`。验证记录见 [docs/acceptance.md](docs/acceptance.md)。
 
 这是独立实现，未复制 HajimiWorkbench 或 dsh-task-ledger 源码，也未修改现有 Superagent 子模块。已核对本机看板接口并实现可选关联；Superagent 执行适配器基于已核对的管理接口，实际派发与停止确认的验证范围见 [协议说明](docs/adapter-protocol-v1.md)。
 
-“其他 harness 可接入”指通过通用业务接口使用台账、流水线、交付验收与能力库，也可以实现本机看板或执行器适配器。自动控制具体宿主仍需实现并验证该宿主的真实适配器。DSH 看板与两组业务流程已在本机 DSH 0.2.2-rc.1 的隔离 profile 中验证；本机正式 profile 已切换至 0.5.0 并验证旧关联。
+“其他 harness 可接入”指通过通用业务接口使用台账、流水线、交付验收与能力库，也可以实现本机看板或执行器适配器。自动控制具体宿主仍需实现并验证该宿主的真实适配器。历史验收记录中的正式 Hub 为 0.5.0、DSH 工具插件为 0.5.1；0.6.0 候选的目标环境升级和验收应单独进行。
 
 开源许可证：**MIT**。完整实施范围与后续接入事项见 [架构说明](docs/architecture.md) 和 [接入差距](docs/integration-gaps.md)。

@@ -12,10 +12,27 @@ import { AdapterRegistry } from '../lib/client/bridge.mjs';
 test('actual SDK accepts tool definitions and plugin registers the native tools', () => {
   const registered = [];
   apply({ tools: { register: tool => registered.push(tool) } }, Config({}));
-  assert.deepEqual(inject, ['tools']); assert.equal(registered.length, 25);
+  assert.deepEqual(inject, ['tools']); assert.equal(registered.length, 27);
   assert.equal(new Set(registered.map(tool => tool.name)).size, registered.length);
   assert.ok(registered.some(tool => tool.name === 'teamhub_run_start'));
   assert.ok(registered.some(tool => tool.name === 'teamhub_pipeline_link'));
+  assert.ok(registered.some(tool => tool.name === 'teamhub_ledger_reassign'));
+});
+
+test('ordinary-item decline and reassign tools forward explicit actor commands', async () => {
+  const calls = [];
+  const client = { async command(id, action, data) { calls.push({ id, action, data }); return { status: 'open' }; } };
+  const definitions = createToolDefinitions(defineTool, client, {}, new AdapterRegistry());
+  await definitions.find(tool => tool.name === 'teamhub_ledger_decline').execute({
+    work_item_id: 'work-1', operation_id: 'decline-1', expected_version: 2, reason: '缺少材料',
+  });
+  await definitions.find(tool => tool.name === 'teamhub_ledger_reassign').execute({
+    work_item_id: 'work-1', operation_id: 'reassign-1', expected_version: 3, target_team_id: 'team-qa', assignee_id: 'user-qa',
+  });
+  assert.deepEqual(calls, [
+    { id: 'work-1', action: 'decline', data: { operation_id: 'decline-1', expected_version: 2, reason: '缺少材料' } },
+    { id: 'work-1', action: 'reassign', data: { operation_id: 'reassign-1', expected_version: 3, target_team_id: 'team-qa', assignee_id: 'user-qa' } },
+  ]);
 });
 
 test('tool command forwards exact business version and stable operation id', async () => {

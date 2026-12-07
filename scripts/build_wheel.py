@@ -13,6 +13,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', default=str(root / 'dist'))
+    parser.add_argument('--no-build-isolation', action='store_true', help='Use already installed setuptools and wheel instead of downloading build dependencies')
     arguments = parser.parse_args()
     source = root / 'web/dist'
     if not (source / 'index.html').is_file():
@@ -25,7 +26,10 @@ def main():
         shutil.copytree(root / 'server/teamhub', stage / 'server/teamhub',
                         ignore=shutil.ignore_patterns('static', '__pycache__', '*.pyc', '*.pyo'))
         shutil.copytree(source, stage / 'server/teamhub/static')
-        subprocess.run([sys.executable, '-m', 'pip', 'wheel', '--no-deps', '--wheel-dir', str(Path(arguments.output).resolve()), str(stage)], check=True)
+        command = [sys.executable, '-m', 'pip', 'wheel', '--no-deps']
+        if arguments.no_build_isolation:
+            command.append('--no-build-isolation')
+        subprocess.run([*command, '--wheel-dir', str(Path(arguments.output).resolve()), str(stage)], check=True)
 
 
 if __name__ == '__main__':

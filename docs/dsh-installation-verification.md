@@ -1,6 +1,45 @@
 # DSH 插件安装与实际宿主验证
 
-## 验证结论与范围
+## 0.6.0 在 DSH 0.2.2-rc.5 的复验（2026-12-07）
+
+Windows 本机使用官方 `@deepseek-ai/dsh@0.2.2-rc.5`、Node.js 26.12.1 和 pnpm 11.7.0，在临时 `DSH_HOME` 中新建 web profile。验证脚本复用经版本核对的独立测试运行时，不下载或升级用户 profile，也不读取模型凭据。
+
+| 检查 | 结果 |
+| --- | --- |
+| `dsh plugin --profile web add` 安装 0.6.0 tgz | 通过（修复前被 `engines.dsh` 明确拒绝） |
+| `--profile web --dump-config` 合成插件层 | 通过 |
+| 官方 Web profile 完整启动 | 通过 |
+| `ctx.tools.definitions()` 中唯一 `teamhub_*` 工具 | 27 个 |
+| 调用 `teamhub_status` 访问本机演示 Hub | 身份 `u-lin` |
+| `teamhub_catalog_search` | 1 个脚本能力 |
+| 默认看板 / 执行器适配器数量 | 1 / 0（看板适配器已注册，未安装看板时不可用） |
+| 普通事项创建、退回、重新指派 | 通过 |
+| 模型调用 | 0 |
+
+另建的临时 rc.5 profile 同时安装了 `dsh-team-hub` 0.6.0 与 `dsh-team-hub-web` 0.1.1：页面插件的演示工作空间浏览器流程通过（桌面 1440×900、移动 390×844、侧栏入口、iframe 导航、离线提示与重试，0 个浏览器错误），`/team-hub-web/status` 未登录返回 401，rc.5 客户端启动图包含 `dsh-team-hub-web`。rc.5 上未复验独立正式身份的令牌登录；该路径仍以 rc.1 的历史记录为准。
+
+修复后的 manifest 声明：
+
+```json
+{
+  "engines": { "node": ">=24.9.0", "dsh": "0.2.2-rc.1 || 0.2.2-rc.2 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5" },
+  "peerDependencies": { "@deepseek-ai/dsh-tools": "0.2.2-rc.1 || 0.2.2-rc.2 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5" }
+}
+```
+
+复验 tarball 的 SHA-256 为 `1ff9b6ca42ca61f0361af114a23cf5d4469b6bfc2e337a53e39a1f7ce95de817`。`@deepseek-ai/dsh-tools` 0.2.2-rc.4 与 rc.5 的已发布 `lib/index.js`、`contracts.d.ts` 和 `schema.d.ts` 逐字节一致；rc.5 完成真实宿主启动验证，rc.4 按同一 SDK 范围声明支持。rc.4 本身未单独启动官方宿主。
+
+在独立环境复现：
+
+```bash
+.venv/Scripts/python.exe scripts/verify-dsh-host.py --version 0.2.2-rc.5 --runtime-dir <包含 node_modules/@deepseek-ai/dsh 的独立运行时>
+```
+
+验证脚本的 `--version` 可选值直接读取插件 manifest 的 `engines.dsh`，避免脚本与包声明两处列表漂移。
+
+以下 rc.1/rc.2 记录来自 2026-11-12 的 0.1.0 包，保留为历史证据。
+
+## 验证结论与范围（0.1.0，2026-11-12）
 
 2026-11-12，在独立 Linux 环境中，`dsh-team-hub@0.1.0` 已通过官方 DSH **0.2.2-rc.1** 与 **0.2.2-rc.2** 的真实宿主加载检查。两版均使用 npm 官方发布包、Node.js **24.22.1**、pnpm **10.34.9**，不依赖测试替身来模拟 DSH 的工具服务。
 

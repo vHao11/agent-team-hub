@@ -2,12 +2,24 @@ import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { HubError } from './index.mjs';
+import { Reconciliation } from './reconciliation.mjs';
 import { writeJsonAtomic } from './state.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 
 /** One profile identity owns its subscriptions; credentials are never written to disk. */
 export class PipelineBoardSync {
+  #reconciliation = new Reconciliation(() => this.exclusive(async () => {
+    try {
+      return await this.withLock(() => this.syncAllUnlocked());
+    } catch (error) {
+      this.lastResult = { state: 'offline', error: error.code || 'SYNC_FAILED', message: error.message };
+      try { await this.bridge.registry.boards.get(this.adapter)?.setSyncStatus?.('offline'); }
+      catch { /* Preserve the original reconciliation failure. */ }
+      throw error;
+    }
+  }));
+
   constructor(client, bridge, { adapter = 'dsh-todo-kanban', stateDir = bridge.stateDir } = {}) {
     this.client = client; this.bridge = bridge; this.adapter = adapter; this.stateDir = stateDir;
     this.queue = Promise.resolve(); this.lastResult = null;
@@ -179,9 +191,11 @@ export class PipelineBoardSync {
     }
     return { pipeline_id: entry.pipeline_id, pipeline_status: view.pipeline.status, synced: true, cards: synced };
   }
-  syncAll() {
-    return this.exclusive(() => this.withLock(() => this.syncAllUnlocked()));
+  syncAll({ fresh = false } = {}) {
+    return fresh ? this.#reconciliation.afterCurrent() : this.#reconciliation.run();
   }
+  scheduleSync() { this.#reconciliation.schedule(); }
+  clearScheduledSync() { this.#reconciliation.clearPending(); }
   async syncAllUnlocked() {
       const actor = await this.identity();
       const records = await this.records(actor);

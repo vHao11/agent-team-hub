@@ -39,7 +39,7 @@ async function fixture(t) {
     }, async detachPipeline() { return { detached: cards.size }; }, async setSyncStatus(state) { health.push(state); } };
   const registry = new AdapterRegistry(); registry.registerBoard('dsh-todo-kanban', adapter);
   const bridge = new LocalBridge(client, { registry, stateDir, instanceId: 'machine-1' });
-  return { stateDir, client, view, item, cards, bindings, calls, health, sync: new PipelineBoardSync(client, bridge),
+  return { stateDir, client, view, item, cards, bindings, calls, health, adapter, sync: new PipelineBoardSync(client, bridge),
     loseResponse() { loseBindResponse = true; }, setActor(value) { actor = value; }, setOffline(value) { offline = value; } };
 }
 
@@ -70,6 +70,38 @@ test('an unavailable Hub leaves the last board state intact and reports recovery
   assert.equal((await f.sync.syncAll())[0].synced, true);
   assert.equal(f.health.at(-1), 'synced');
   assert.equal(f.cards.get('http://hub.test/api/v1:work-1').snapshot.status, 'active');
+});
+
+test('a slow board runs one follow-up and a post-command refresh reads the new state', { timeout: 10000 }, async t => {
+  const f = await fixture(t);
+  await f.sync.subscribe('pipe-1', '/workspace');
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const ensure = f.adapter.ensureLinkedCard;
+  let calls = 0;
+  f.adapter.ensureLinkedCard = async input => {
+    if (++calls === 1) {
+      entered.resolve();
+      await release.promise;
+    }
+    return ensure(input);
+  };
+
+  f.sync.scheduleSync();
+  await entered.promise;
+  const current = f.sync.syncAll();
+  assert.equal(f.sync.syncAll(), current);
+  for (let interval = 0; interval < 4; interval++) f.sync.scheduleSync();
+
+  f.item.status = 'active';
+  f.item.version++;
+  const afterUpdate = f.sync.syncAll({ fresh: true });
+  assert.equal(calls, 1);
+  release.resolve();
+
+  assert.equal((await current)[0].cards[0].status, 'open');
+  assert.equal((await afterUpdate)[0].cards[0].status, 'active');
+  assert.equal(calls, 2);
+  assert.deepEqual(f.calls, { creates: 1, binds: 1 });
 });
 
 test('subscriptions are scoped to the current Hub identity and can be removed without deleting cards', async t => {

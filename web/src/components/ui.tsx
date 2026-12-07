@@ -6,7 +6,7 @@ import type { Status } from '../types';
 
 export const statusLabels: Record<Status, string> = { open: '待接单', accepted: '已接单', active: '处理中', review: '待验收', done: '已完成', cancelled: '已取消' };
 export const priorityLabels = { normal: '普通', high: '较高', urgent: '紧急' };
-export function StatusBadge({ status }: { status: Status }) { return <span className={`status status-${status}`}><span />{statusLabels[status] || status}</span>; }
+export function StatusBadge({ status, declined = false }: { status: Status; declined?: boolean }) { return <span className={`status status-${declined && status === 'open' ? 'declined' : status}`}><span />{declined && status === 'open' ? '已退回' : statusLabels[status] || status}</span>; }
 export function Avatar({ name, small = false }: { name: string; small?: boolean }) { return <span className={`avatar ${small ? 'avatar-small' : ''}`} aria-hidden="true">{name.slice(0, 1)}</span>; }
 export function ErrorBanner({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   if (!error) return null;

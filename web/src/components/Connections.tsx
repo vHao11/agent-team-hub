@@ -4,6 +4,7 @@ import { ArrowRight, Check, CheckCircle2, Clipboard, Code2, KeyRound, LogOut, Pl
 import type { Bootstrap, Identity } from '../types';
 import { Avatar, ErrorBanner, Field, PageHeader } from './ui';
 import { Administration } from './Administration';
+import { ProjectAdministration } from './ProjectAdministration';
 
 export function Connections({ bootstrap, identities, connected, authError, loading, onLogin, onLogout, onRefresh, onWorkspaceChanged, notify }: { bootstrap: Bootstrap | null; identities: Identity[]; connected: boolean; authError?: unknown; loading: boolean; onLogin: (token: string) => void; onLogout: () => void; onRefresh: () => void; onWorkspaceChanged: () => void; notify: (message: string) => void }) {
   const [token, setTokenValue] = useState('');
@@ -16,6 +17,7 @@ export function Connections({ bootstrap, identities, connected, authError, loadi
       <form className="token-form" onSubmit={login}><Field label={identities.length ? '或使用服务访问令牌' : '服务访问令牌'} hint="令牌仅保存在当前浏览器标签页会话中。"><div className="token-input-row"><div className="input-with-icon"><KeyRound size={16} /><input type="password" value={token} autoComplete="off" onChange={event => setTokenValue(event.target.value)} placeholder="粘贴管理员提供的访问令牌" required /></div><button className="button button-primary" disabled={loading || !token.trim()}>{loading ? '验证中…' : '连接身份'}</button></div></Field></form>
     </section>
     {bootstrap?.me.role === 'admin' && <Administration bootstrap={bootstrap} onChanged={onWorkspaceChanged} notify={notify} />}
+    {bootstrap?.me.role === 'admin' && <ProjectAdministration bootstrap={bootstrap} onChanged={onWorkspaceChanged} notify={notify} />}
     <section className="settings-section"><div className="settings-section-heading"><PlugZap size={21} /><div><h2>DSH 与 Superagent</h2><p>将跨组事项关联到本地待办看板与执行会话。</p></div><span className="connection-pill"><span />未连接</span></div><div className="host-status"><div className="host-monogram">DSH</div><div><strong>等待原生宿主适配</strong><p>当前环境未接入你的 DSH。原生待办与 Superagent 启动能力需要在本地安装适配器，并验证宿主 API。</p></div></div><ul className="connection-checklist"><li><CheckCircle2 size={17} /><span>HTTP API 与外部执行登记可用</span></li><li><CheckCircle2 size={17} /><span>事项详情支持手动关联已有待办、回报执行结果</span></li><li><span className="unchecked-circle" /><span>原生待办创建与 Superagent 启动尚未验证</span></li></ul><p className="settings-footnote">执行成功不会自动完成事项；交付物仍需由验收人确认。</p></section>
     <section className="settings-section"><div className="settings-section-heading"><Code2 size={20} /><div><h2>其他 Agent Harness</h2><p>使用同一套协作约定接入现有工作流。</p></div></div><div className="integration-methods"><div><span>01</span><strong>HTTP API</strong><p>使用 Bearer 令牌访问台账、工具库与执行事件。</p></div><div><span>02</span><strong>CLI / MCP</strong><p>项目中提供命令行与 MCP 接入。按仓库文档配置服务地址和身份。</p></div><div><span>03</span><strong>适配器契约</strong><p>宿主负责实际执行、取消确认与状态回报。</p></div></div></section>
   </div>;

@@ -8,17 +8,36 @@ Base /api/v1. Bearer token. Single shared workspace. Bootstrap GET /bootstrap re
 
 Errors {error:{code,message,details?}} with 400/401/403/404/409/422. Writes JSON always include operation_id (stable for retries); lifecycle writes also expected_version. create exceptions no version. Idempotent receipt keyed actor+operation_id, different body rejected.
 
+Projects in bootstrap include `description` and `scope` (`flexible` or `internal`). Admins configure them with POST /projects or PUT /projects/{id} using {operation_id,name,description?,scope}. Internal projects restrict new ordinary items and new pipeline team bindings to the requesting user's team; later reassignments and transfers are checked against the current project scope.
+
+## OpenAPI and HTTP types
+
+The Web app and `@agent-team-hub/client` share declarations generated from `/openapi.json`. The SDK exports `paths`, `components`, `operations`, and `WorkItemCommands` as TypeScript types. The SDK's `/contracts` subpath describes the local adapter protocol.
+
+After changing an HTTP route or model, run these commands from a checkout with the Python development dependencies installed.
+
+```sh
+npm ci --prefix web
+python scripts/generate-http-types.py
+npm --prefix web run test:types
+```
+
+Commit the updated `packages/client/types/http-api.d.ts`. CI runs the generator with `--check` to detect stale declarations.
+
 ## Work items
 
-GET /work-items?status=&q=&team_id=&view=all|mine|requested|review|inbox&limit=50&offset=0 returns {items:WorkItem[],total,limit,offset}. WorkItem fields id:string, number:string (TH-1001), title, description, project_id, requesting_team_id, owner_team_id, pending_target_team_id:string|null, assignee_id:string|null, reviewer_id, status:open|accepted|active|review|done|cancelled, priority:normal|high|urgent, due_at:string|null ISO, acceptance_spec:string[], blocked_reason:string|null, waiting_on:string|null, next_action:string|null, version:number, spec_revision:number, current_delivery_id:string|null, created_at,updated_at.
+GET /work-items?status=&q=&team_id=&view=all|mine|requested|review|inbox|personal|inbox_pending|inbox_new|inbox_transfer&limit=50&offset=0 returns {items:WorkItem[],total,limit,offset}. WorkItem fields id:string, number:string (TH-1001), title, description, project_id, requesting_team_id, requester_id, owner_team_id, pending_target_team_id:string|null, requested_assignee_id:string|null, assignee_id:string|null, reviewer_id, status:open|accepted|active|review|done|cancelled, priority:normal|high|urgent, due_at:string|null ISO, acceptance_spec:string[], input_artifacts:[{label,url,kind?}], blocked_reason:string|null, waiting_on:string|null, next_action:string|null, version:number, spec_revision:number, current_delivery_id:string|null, created_at,updated_at.
 
-POST /work-items {operation_id,title,description?,project_id,target_team_id,reviewer_id?,priority?,due_at?,acceptance_spec:string[]} -> WorkItem. Defaults reviewer=current user, initial owner=requesting team.
+The `mine` and `personal` views include direct assignments and preselected members of current pending pipeline steps. `include_summary=true` adds counts over all matching results. `include_pending_assignee=true` adds a read-only `pending_assignee_id` to each row for display. Command authorization continues to use the original work-item and pipeline rules.
+
+POST /work-items {operation_id,title,description?,project_id,target_team_id,assignee_id?,reviewer_id?,priority?,due_at?,acceptance_spec:string[],input_artifacts?:[{label,url,kind?}]} -> WorkItem. Defaults reviewer=current user, initial owner=requesting team. An optional assignee must be an active member of the target team and is stored as requested_assignee_id until acceptance. Input URLs use the same HTTP(S) or uploaded artifact references as deliveries and are included in Run input snapshots.
 
 GET /work-items/{id} -> {item,progress:Progress[],deliveries:Delivery[],reviews:Review[],runs:Run[],bindings:Binding[],events:Event[],dependencies:WorkItem[],allowed_actions:string[]}.
 
 Commands POST /work-items/{id}/{action}, common {operation_id,expected_version}, return WorkItem except noted:
-- accept {assignee_id?}; current target team only.
-- decline {reason}; target team only, clears pending target, stays open.
+- accept {assignee_id?}; current target team only. A direct request may only be accepted by its named member and cannot be reassigned during acceptance.
+- decline {reason}; target team only, or the named member for a direct request; clears pending target and requested assignee, stays open, and records the reason.
+- reassign {target_team_id,assignee_id?}; requester/reviewer may resend an ordinary declined request to a team or named member; pipeline steps use their pipeline reassign command.
 - start {}; assigned current owner only, dependencies done.
 - cancel {reason}; requester/reviewer or assignee; no implicit confirmed runtime cancellation.
 - transfer-requests {target_team_id,reason}; keeps old owner until accepted.
@@ -38,10 +57,14 @@ POST /work-items/{id}/runs {operation_id,expected_version,client_instance_id,har
 GET /runs/{id} -> Run. POST /runs/{id}/events {operation_id,client_instance_id,sequence:number,status,summary?,external_session_id?,external_run_id?} -> Run. Monotonic event sequence, only requesting actor; successful run NEVER marks item done. POST /runs/{id}/cancel {operation_id} -> Run.
 GET /events?after=0&limit=100 -> {events:[{id:number,type,entity_id,actor_id,payload,created_at}],next_cursor,has_more}. Event playback is not an execution command.
 
+## Pipelines
+
+`GET /pipelines` returns `{items}` with full pipeline views. `GET /pipelines?view=summary&limit=20&offset=0` returns `{items,total,limit,offset}`. The summary contains pipeline card fields, the pinned template version's name and number, and steps with `id`, `step_key`, `position`, `name` and `state`. Pages are ordered by descending update time and ID, with a maximum limit of 100. `GET /pipelines/{id}` provides full step history and snapshots.
+
 ## Capability catalog
 
 GET /capabilities?q=&kind= -> {items:Capability[],total}. Capability {id,slug,name,description,kind:skill|script|mcp|plugin|workflow|app,owner_team_id,tags:string[],latest_version:string|null,releases?:Release[]}.
-GET /capabilities/{id} -> Capability with releases.
+GET /capabilities/{id} -> Capability with releases. With `view=summary`, each release contains `id`, `capability_id`, `version` and `created_at`. Read the selected release by version for its manifest and files.
 POST /capabilities {operation_id,slug,name,description,kind,tags?} -> Capability; owner=current team.
 POST /capabilities/{id}/releases {operation_id,version,manifest:object,files?:Record<string,string>} -> Release; immutable unique version.
 GET /capabilities/{id}/releases/{version} -> Release {id,capability_id,version,manifest,files,created_at}.

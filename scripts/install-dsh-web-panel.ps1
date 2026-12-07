@@ -42,14 +42,18 @@ try {
     if ([string]$updatedMachine.$key -ine [string]$machine.$key) { throw '同步后工作台目标发生变化，请重新核对后再运行。' }
   }
 
-  if (-not $PackageFile) { $PackageFile = Join-Path $root 'packages\dsh-web-panel\dist\dsh-team-hub-web-0.1.0.tgz' }
+  $manifest = Get-Content -LiteralPath (Join-Path $root 'packages\dsh-web-panel\package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  $packageName = "$($manifest.name)-$($manifest.version).tgz"
+  if (-not $PackageFile) { $PackageFile = Join-Path $root "packages\dsh-web-panel\dist\$packageName" }
   $packagePath = (Resolve-Path -LiteralPath $PackageFile).ProviderPath
   $dsh = Join-Path (Split-Path -Parent $machine.nodeExe) 'dsh.cmd'
-  $version = @(& $dsh --version 2>&1)
-  if ($LASTEXITCODE -ne 0 -or ($version -join "`n") -notmatch '(?m)^\s*0\.2\.2-rc\.[12]\s*$') {
+  $versionOutput = @(& $dsh --version 2>&1)
+  $version = [regex]::Match(($versionOutput -join "`n"), '(?m)^\s*v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\s*$')
+  $supportedVersions = @($manifest.engines.dsh -split '\s*\|\|\s*')
+  if ($LASTEXITCODE -ne 0 -or -not $version.Success -or $supportedVersions -notcontains $version.Groups[1].Value) {
     throw '当前 DSH 版本不在页面插件支持范围内，未修改 profile。'
   }
-  $persistentPackage = Join-Path $base 'dsh-team-hub-web-0.1.0.tgz'
+  $persistentPackage = Join-Path $base $packageName
   $hash = Get-FileSha256 $packagePath
   if (Test-Path -LiteralPath $persistentPackage) {
     if ((Get-FileSha256 $persistentPackage) -ne $hash) {
@@ -61,7 +65,7 @@ try {
   }
   & (Join-Path $PSScriptRoot 'upgrade-dsh-profile-stage2.ps1') -MachineFile $machinePath `
     -PackageFile $persistentPackage -TeamHubHome $base -PluginName 'dsh-team-hub-web' `
-    -CurrentVersion '0.0.0' -TargetVersion '0.1.0' -ProxyUrl $ProxyUrl
+    -CurrentVersion '0.1.0' -TargetVersion $manifest.version -ProxyUrl $ProxyUrl
   if (-not $?) { throw '页面插件安装失败。' }
   Write-Output '请启动 Hub 和原来的 DSH profile，然后点击左侧“团队协作台”。'
 } finally {

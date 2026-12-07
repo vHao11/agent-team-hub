@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-const cli = fileURLToPath(new URL('../bin/teamhub.mjs', import.meta.url));
+const cli = process.env.TEAMHUB_PACKED_CLI || fileURLToPath(new URL('../bin/teamhub.mjs', import.meta.url));
 function run(args, env = {}) { return new Promise((resolve, reject) => {
   const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, TEAMHUB_TOKEN: '', ...env } });
   let stdout = '', stderr = ''; child.stdout.on('data', data => stdout += data); child.stderr.on('data', data => stderr += data);
@@ -36,6 +36,26 @@ test('CLI refuses offline starts before sending a request', async () => {
   assert.equal(result.code, 1); assert.equal(JSON.parse(result.stderr).error.code, 'QUEUE_UNSUPPORTED');
 });
 
+test('CLI reassigns a declined item using the supplied version and operation id', async t => {
+  let request;
+  const server = createServer(async (req, res) => {
+    let body = ''; for await (const chunk of req) body += chunk;
+    request = { url: req.url, body: JSON.parse(body) };
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ id: 'work-1', requested_assignee_id: 'user-qa' }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const result = await run(['items', 'reassign', 'work-1', '--version', '4', '--operation-id', 'reassign-1',
+    '--data', JSON.stringify({ target_team_id: 'team-qa', assignee_id: 'user-qa' })],
+  { TEAMHUB_URL: `http://127.0.0.1:${server.address().port}`, TEAMHUB_TOKEN: 'test-only' });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).requested_assignee_id, 'user-qa');
+  assert.deepEqual(request, { url: '/api/v1/work-items/work-1/reassign', body: {
+    target_team_id: 'team-qa', assignee_id: 'user-qa', operation_id: 'reassign-1', expected_version: 4,
+  } });
+});
+
 test('CLI installs a pinned Skill into the selected host and preserves repeat installs', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'teamhub-cli-skill-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
@@ -47,7 +67,8 @@ test('CLI installs a pinned Skill into the selected host and preserves repeat in
   const requests = [];
   const server = createServer((req, res) => {
     requests.push({ url: req.url, authorization: req.headers.authorization });
-    const body = req.url === '/api/v1/capabilities/cap-review/releases/0.1.0' ? release : req.url === '/api/v1/capabilities/cap-review' ? capability : null;
+    const body = req.url === '/api/v1/capabilities/cap-review/releases/0.1.0' ? release
+      : req.url === '/api/v1/capabilities/cap-review?view=summary' ? capability : null;
     res.writeHead(body ? 200 : 404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

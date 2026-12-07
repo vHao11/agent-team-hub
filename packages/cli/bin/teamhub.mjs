@@ -25,7 +25,7 @@ teamhub contract
 teamhub items list [--view inbox|mine|requested|review|all] [--status active] [--q TEXT]
 teamhub items get ID
 teamhub items create --data @request.json
-teamhub items accept|decline|start|cancel|transfer|accept-transfer|progress|spec|depend ID --version N --data @command.json
+teamhub items accept|decline|reassign|start|cancel|transfer|accept-transfer|progress|spec|depend ID --version N --data @command.json
 teamhub items submit ID --version N --data @delivery.json
 teamhub reviews approve|changes DELIVERY_ID --version N [--data @review.json]
 teamhub artifacts upload PATH
@@ -179,7 +179,7 @@ async function main() {
       const capabilityId = need(id, 'capability id');
       const release = await client.getRelease(capabilityId, need(o.version, '--version'));
       result = target === 'harness'
-        ? await installHarnessSkill(await client.getCapability(capabilityId), release, o)
+        ? await installHarnessSkill(await client.getCapability(capabilityId, { view: 'summary' }), release, o)
         : await installRelease(release, o.directory);
     } else if (action === 'run') result = await runInstalled(path.resolve(need(id, 'installed package directory')), tail, { timeout: numeric(o.timeout || 120000, '--timeout') });
     else throw new HubError('UNKNOWN_COMMAND', 'Unknown tools command.');
